@@ -9,6 +9,7 @@ locked gift shows a countdown → delete. Fails on any console error (CSP violat
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from datetime import date, timedelta
@@ -105,7 +106,8 @@ def check_revealed(page: Page) -> None:
 
 def main() -> None:
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", headless=True)
+        # PW_CHANNEL=chrome uses an installed Chrome; CI uses Playwright's bundled Chromium.
+        browser = p.chromium.launch(channel=os.environ.get("PW_CHANNEL") or None, headless=True)
 
         sender = context(browser)
         s = watch(sender.new_page(), "sender")

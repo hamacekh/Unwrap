@@ -1,9 +1,92 @@
 # Rozbal
 
-Send a message and files as a gift link that unwraps at a chosen time. Everything is encrypted in the sender's browser; the server only ever stores ciphertext and deletes it after 90 days.
+Send a message and files as a gift link that can be unwrapped from a chosen time, for example on Christmas Eve. Everything is encrypted in the sender's browser; the server only ever stores ciphertext and deletes it after 90 days.
 
-Work in progress. The full specification lives in the project doc; this README will describe setup, the threat model and self-hosting once the first version lands.
+- No accounts, no ads, no trackers, no third-party requests.
+- Czech and English.
+- Up to 5 files (25 MB in total) and a message per gift. Images, PDFs and audio are previewed in the page.
+- A gift can be unwrapped in at most 10 browsers. Reopening it in a browser that already unwrapped it is free and goes straight to the open gift.
+
+## How the encryption works
+
+The sender's browser makes a random 128-bit link secret and puts it after the `#` in the gift link. Browsers never send that part of a URL to a server. From it (and an optional password) the browser derives the keys:
+
+```
+pwKey       = PBKDF2-SHA256(NFC(password), salt, 600 000 iterations)   -- empty without a password
+envelopeKey = HKDF-SHA256(linkSecret,          salt, "rozbal/v1/envelope")
+contentKey  = HKDF-SHA256(linkSecret || pwKey, salt, "rozbal/v1/content")
+unwrapProof = HKDF-SHA256(linkSecret || pwKey, salt, "rozbal/v1/unwrap-proof")
+```
+
+- The **envelope** (To, From, password hint, recipient language) is readable with the link alone, so the locked page can say who the gift is from.
+- The **manifest** (message, file names and sizes) and the **files** need the content key.
+- Every blob is AES-256-GCM with a random IV and the blob's name as additional data, so blobs can't be swapped.
+- To unwrap, the browser sends `unwrapProof`; the server compares it with the SHA-256 it stored. A wrong password is rejected before anything is counted, and since the encrypted content is served only after a valid proof, a password can only be guessed online, against the rate limit.
+
+**What the server sees:** gift ID, blob sizes, file count, unlock time, expiry, whether a password is set, the salt, hashes of the proof and tokens, unwrap times, and client IPs for rate limiting (in memory only).
+
+**Threat model, honestly:** this is a web app, so you trust the server to deliver the published JavaScript. Whoever controls a deployment could ship code that leaks keys. The code is public so that it can be checked. The unlock time is enforced by the server, not by cryptography.
+
+## Layout
+
+```
+server/   FastAPI app (Python 3.12+, uv): API, bucket storage, limits, cleanup
+web/      Vite + TypeScript pages: create, open, delete, info; crypto in web/src/crypto.ts
+e2e/      End-to-end smoke test (Playwright, Python)
+```
+
+## Running locally
+
+```sh
+cd web && npm ci && npx vite build && cd ..
+cd server && uv sync && STATIC_DIR=../web/dist uv run uvicorn rozbal.main:app --port 8000
+```
+
+Without `BUCKET` set, the server keeps everything in memory. For page development, run `npx vite` in `web/` alongside the server; it proxies `/api` to port 8000.
+
+## Tests
+
+```sh
+cd web && npm test && npm run typecheck
+cd server && uv run pytest && uv run ruff check . && uv run mypy rozbal
+python e2e/smoke.py http://localhost:8000            # PW_CHANNEL=chrome to use an installed Chrome
+```
+
+## Deploying on Railway
+
+1. Create a project with a **Bucket** and a service from this repository. Railway builds the `Dockerfile` in the root.
+2. On the service, add the bucket's variables as references: `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION`, `ENDPOINT`.
+3. Set `ADMIN_TOKEN` (for takedowns) and `ABUSE_CONTACT` (an e-mail address shown on the info page).
+4. Set the health check path to `/healthz`, keep **one replica**, and generate a domain.
+
+The service is stateless: everything lives in the bucket, so redeploys don't lose data.
+
+### Configuration
+
+Every limit can be changed with an environment variable:
+
+| Variable | Default |
+| --- | --- |
+| `MAX_FILES` | 5 |
+| `MAX_TOTAL_BYTES` | 26214400 (25 MB) |
+| `GIFT_TTL_DAYS` | 90 |
+| `MAX_UNLOCK_DAYS` | 60 |
+| `MAX_UNWRAPS` | 10 |
+| `CREATE_PER_IP_HOUR` / `CREATE_PER_IP_DAY` | 10 / 30 |
+| `CREATE_PER_DAY` | 200 |
+| `STORAGE_CAP_BYTES` | 5 GB |
+| `UNWRAP_ATTEMPTS_PER_IP_HOUR` | 60 |
+| `WRONG_PROOFS_PER_IP_HOUR` | 20 |
+| `FETCHES_PER_FILE_PER_TOKEN` | 50 |
+
+### Takedown
+
+Gifts are encrypted, so the operator can't read them, only delete them. A report needs only the part of the link before `#`:
+
+```sh
+curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://<domain>/api/admin/gifts/<giftId>
+```
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). Fonts: Fraunces and Inter, both under the SIL Open Font License.
