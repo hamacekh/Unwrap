@@ -23,6 +23,9 @@ from .storage import Storage
 
 log = logging.getLogger("rozbal")
 
+# Daily totals for the admin overview: counts only, no gift IDs, tokens or IPs. Days are UTC.
+STATS_KEY = "stats/daily.json"
+
 Clock = Callable[[], datetime]
 T = TypeVar("T")
 
@@ -206,6 +209,7 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
             removed += 1
         limiter.forget_older_than(now.timestamp(), 86400)
         state["usage"] = None
+        await count("expired", removed)
         return removed
 
     @contextlib.asynccontextmanager
@@ -336,6 +340,7 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
         # meta.json goes last: until it exists, the gift doesn't.
         await run(storage.put, k_meta(gift_id), json.dumps(record).encode())
         state["usage"] = (state["usage"] or 0) + incoming
+        await count("created")
         return Created(giftId=gift_id, deleteToken=delete_token, expiresAt=expires_iso)
 
     # ------------------------------------------------------------ read
@@ -388,7 +393,29 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
             token = new_token()
             record = json.dumps({"unwrappedAt": iso(now)}).encode()
             await run(storage.put, f"{k_unwraps(gift_id)}{sha256_hex(token)}.json", record)
+        await count("unwrapped")
         return Unwrapped(unwrapToken=token, unwrapsLeft=settings.max_unwraps - used - 1)
+
+    stats_lock = asyncio.Lock()
+
+    async def count(event: str, n: int = 1) -> None:
+        """Adds to today's total. A failure here is logged and never fails the request."""
+        if n <= 0:
+            return
+        try:
+            async with stats_lock:
+                raw = await run(storage.get, STATS_KEY)
+                days: dict[str, dict[str, int]] = json.loads(raw) if raw else {}
+                day = days.setdefault(clock().date().isoformat(), {})
+                day[event] = day.get(event, 0) + n
+                await run(storage.put, STATS_KEY, json.dumps(days, sort_keys=True).encode())
+        except Exception:
+            log.exception("stats update failed")
+
+    def require_admin(authorization: str | None) -> None:
+        token = bearer(authorization)
+        if not settings.admin_token or token is None or not same(token, settings.admin_token):
+            raise ApiError(403, "forbidden")
 
     async def take_fetch(gift_id: str, token_hash: str, index: int) -> None:
         """Counts a download in the token's unwrap record. Kept in the bucket, not in memory, so the cap
@@ -431,6 +458,8 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
         data = await run(storage.get, k_blob(gift_id, f"file-{index}"))
         if data is None:
             raise ApiError(404, "not_found")
+        if role == "recipient":
+            await count("downloads")
         return blob_response(data)
 
     # ------------------------------------------------------------ delete
@@ -442,20 +471,43 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
         if token is None or not same(sha256_hex(token), meta["deleteTokenHash"]):
             raise ApiError(403, "forbidden")
         await delete_gift(gift_id, meta)
+        await count("deleted")
         return Response(status_code=204)
 
     @app.delete("/api/admin/gifts/{gift_id}", status_code=204)
     async def admin_delete(gift_id: str, authorization: Annotated[str | None, Header()] = None) -> Response:
-        token = bearer(authorization)
-        if not settings.admin_token or token is None or not same(token, settings.admin_token):
-            raise ApiError(403, "forbidden")
+        require_admin(authorization)
         if not GIFT_ID_RE.match(gift_id):
             raise ApiError(404, "not_found")
         raw = await run(storage.get, k_meta(gift_id))
         if raw is None:
             raise ApiError(404, "not_found")
         await delete_gift(gift_id, json.loads(raw))
+        await count("takedowns")
         return Response(status_code=204)
+
+    @app.get("/api/admin/stats")
+    async def admin_stats(authorization: Annotated[str | None, Header()] = None) -> dict[str, Any]:
+        """Daily totals, newest first, plus what is stored right now."""
+        require_admin(authorization)
+        raw = await run(storage.get, STATS_KEY)
+        days: dict[str, dict[str, int]] = json.loads(raw) if raw else {}
+        totals: dict[str, int] = {}
+        for counts in days.values():
+            for event, n in counts.items():
+                totals[event] = totals.get(event, 0) + n
+        objects = await run(storage.scan, "gifts/")
+        gifts = {key.split("/")[1] for key, _ in objects if key.endswith("/meta.json")}
+        opened = {key.split("/")[1] for key, _ in objects if "/unwraps/" in key}
+        return {
+            "stored": {
+                "gifts": len(gifts),
+                "giftsUnwrapped": len(opened & gifts),
+                "bytes": sum(size for _, size in objects),
+            },
+            "totals": totals,
+            "days": dict(sorted(days.items(), reverse=True)),
+        }
 
     @app.get("/healthz")
     async def healthz() -> JSONResponse:

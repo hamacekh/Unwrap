@@ -25,7 +25,7 @@ unwrapProof = HKDF-SHA256(linkSecret || pwKey, salt, "rozbal/v1/unwrap-proof")
 - Every blob is AES-256-GCM with a random IV and the blob's name as additional data, so blobs can't be swapped.
 - To unwrap, the browser sends `unwrapProof`; the server compares it with the SHA-256 it stored. A wrong password is rejected before anything is counted, and since the encrypted content is served only after a valid proof, a password can only be guessed online, against the rate limit.
 
-**What the server sees:** gift ID, blob sizes, file count, unlock time, expiry, whether a password is set, the salt, hashes of the proof and tokens, unwrap times and download counts per token, and client IPs for rate limiting (in memory only).
+**What the server sees:** gift ID, blob sizes, file count, unlock time, expiry, whether a password is set, the salt, hashes of the proof and tokens, unwrap times and download counts per token, and client IPs for rate limiting (in memory only). For the operator's overview it also keeps daily totals (gifts created, unwraps, downloads, deletions), with no IDs or IPs in them.
 
 The app writes no access log and keeps no IPs. The hosting platform's edge (Railway) keeps its own HTTP logs, including request paths (which contain gift IDs, never keys) and client IPs, for its retention period.
 
@@ -95,6 +95,14 @@ Gifts are encrypted, so the operator can't read them, only delete them. A report
 ```sh
 curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://<domain>/api/admin/gifts/<giftId>
 ```
+
+### Usage
+
+```sh
+curl -s -H "Authorization: Bearer $ADMIN_TOKEN" https://<domain>/api/admin/stats | jq
+```
+
+`stored` is what the bucket holds right now: gifts, how many of them were unwrapped at least once, and bytes. `days` has the totals per UTC day, newest first: `created`, `unwrapped`, `downloads` (by recipients), `deleted` (by the sender), `takedowns` and `expired`; `totals` adds them up. The daily totals live in `stats/daily.json` in the bucket and hold only numbers.
 
 ## Licence
 
