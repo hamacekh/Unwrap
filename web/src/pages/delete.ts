@@ -47,7 +47,7 @@ function simple(title: string, body: string | null, art: Element): HTMLElement {
     h('div', { class: 'error-art' }, art),
     h('h1', {}, title),
     body ? h('p', { class: 'lead' }, body) : null,
-    h('a', { class: 'btn-outline', href: '/' }, t('goToCreate')),
+    h('a', { class: 'btn-outline', href: '/zabalit' }, t('goToCreate')),
     footer(),
   );
 }

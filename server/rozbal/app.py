@@ -543,6 +543,7 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
             return serve
 
         app.add_api_route("/", page("index.html"), methods=["GET", "HEAD"], include_in_schema=False)
+        app.add_api_route("/zabalit", page("create.html"), methods=["GET", "HEAD"], include_in_schema=False)
         app.add_api_route("/info", page("info.html"), methods=["GET", "HEAD"], include_in_schema=False)
         app.add_api_route("/g/{gift_id}", page("open.html"), methods=["GET", "HEAD"], include_in_schema=False)
         app.add_api_route(

@@ -18,6 +18,7 @@ const cs = {
   footerEncrypted: 'Šifrováno ve tvém prohlížeči',
   footerInfo: 'Více info',
   footerAbuse: 'Nahlásit zneužití',
+  footerSource: 'Zdrojový kód',
   back: 'Zpět',
 
   lockedTitle: 'Tvůj dárek už čeká',
@@ -144,6 +145,7 @@ const en: Strings = {
   footerEncrypted: 'Encrypted in your browser',
   footerInfo: 'More info',
   footerAbuse: 'Report abuse',
+  footerSource: 'Source code',
   back: 'Back',
 
   lockedTitle: 'Your gift is waiting',
