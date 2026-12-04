@@ -476,16 +476,16 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
 
             return serve
 
-        app.add_api_route("/", page("index.html"), methods=["GET"], include_in_schema=False)
-        app.add_api_route("/info", page("info.html"), methods=["GET"], include_in_schema=False)
-        app.add_api_route("/g/{gift_id}", page("open.html"), methods=["GET"], include_in_schema=False)
+        app.add_api_route("/", page("index.html"), methods=["GET", "HEAD"], include_in_schema=False)
+        app.add_api_route("/info", page("info.html"), methods=["GET", "HEAD"], include_in_schema=False)
+        app.add_api_route("/g/{gift_id}", page("open.html"), methods=["GET", "HEAD"], include_in_schema=False)
         app.add_api_route(
-            "/g/{gift_id}/delete", page("delete.html"), methods=["GET"], include_in_schema=False
+            "/g/{gift_id}/delete", page("delete.html"), methods=["GET", "HEAD"], include_in_schema=False
         )
         for extra in static.iterdir():
             if extra.is_file() and extra.suffix in {".ico", ".png", ".svg", ".webmanifest", ".txt"}:
                 app.add_api_route(
-                    f"/{extra.name}", page(extra.name), methods=["GET"], include_in_schema=False
+                    f"/{extra.name}", page(extra.name), methods=["GET", "HEAD"], include_in_schema=False
                 )
 
     @app.exception_handler(HTTPException)

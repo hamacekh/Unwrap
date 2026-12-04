@@ -1,0 +1,54 @@
+// Page chrome shared by every page: header with language switch, footer with the encryption line.
+
+import '@fontsource-variable/fraunces';
+import '@fontsource-variable/inter';
+import './styles.css';
+import { h, icon } from './dom';
+import { lang, setLang, t, type Lang } from './i18n';
+
+export function header(onLangChange: (lang: Lang) => void, leading?: HTMLElement): HTMLElement {
+  const toggle = h(
+    'button',
+    {
+      type: 'button',
+      class: 'pill',
+      'aria-label': t('switchLangLabel'),
+      onclick: () => {
+        const next: Lang = lang() === 'cs' ? 'en' : 'cs';
+        setLang(next);
+        onLangChange(next);
+      },
+    },
+    t('switchLang'),
+  );
+  return h('header', { class: 'header' }, leading ?? h('a', { class: 'wordmark', href: '/' }, t('brand')), toggle);
+}
+
+export function footer(options: { info?: boolean } = {}): HTMLElement {
+  const links = [
+    options.info === false ? null : h('a', { href: '/info' }, t('footerInfo')),
+    h('a', { href: '/info#zneuziti' }, t('footerAbuse')),
+  ];
+  return h(
+    'footer',
+    { class: 'footer' },
+    h('span', { class: 'lockline' }, icon('lock', 14), t('footerEncrypted')),
+    h('nav', { 'aria-label': t('footerInfo') }, links),
+  );
+}
+
+export function backLink(href: string): HTMLElement {
+  return h('a', { class: 'back', href }, icon('back', 20), t('back'));
+}
+
+/** Renders a page into #app; `render` is called again whenever the language changes. */
+export function mount(render: () => HTMLElement): () => void {
+  const root = document.getElementById('app');
+  if (!root) throw new Error('#app missing');
+  const draw = () => {
+    root.replaceChildren(render());
+    document.title = `${t('brand')}`;
+  };
+  draw();
+  return draw;
+}
