@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .config import Settings
 from .ids import GIFT_ID_RE, b64u_decode, b64u_encode, new_gift_id, new_token, same, sha256_hex
-from .limits import FetchCounter, RateLimiter
+from .limits import RateLimiter
 from .storage import Storage
 
 log = logging.getLogger("rozbal")
@@ -131,7 +131,6 @@ class ApiError(Exception):
 
 def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> FastAPI:
     limiter = RateLimiter()
-    fetches = FetchCounter()
     locks: dict[str, asyncio.Lock] = {}
     state: dict[str, int | None] = {"usage": None}
 
@@ -187,7 +186,6 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
         if meta is not None:
             keys.append(k_marker(datetime.fromisoformat(meta["expiresAt"]).date(), gift_id))
         await run(storage.delete, keys)
-        fetches.forget_gift(gift_id)
         locks.pop(gift_id, None)
         state["usage"] = None
 
@@ -213,14 +211,16 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async def loop() -> None:
+            # Runs at startup as well: with app sleeping on, the service may never stay up for a whole
+            # interval, so every wake-up is a chance to delete what has expired.
             while True:
-                await asyncio.sleep(settings.cleanup_interval_seconds)
                 try:
                     removed = await cleanup()
                     if removed:
                         log.info("cleanup removed %d expired gifts", removed)
                 except Exception:
                     log.exception("cleanup failed")
+                await asyncio.sleep(settings.cleanup_interval_seconds)
 
         task = asyncio.create_task(loop())
         try:
@@ -390,6 +390,22 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
             await run(storage.put, f"{k_unwraps(gift_id)}{sha256_hex(token)}.json", record)
         return Unwrapped(unwrapToken=token, unwrapsLeft=settings.max_unwraps - used - 1)
 
+    async def take_fetch(gift_id: str, token_hash: str, index: int) -> None:
+        """Counts a download in the token's unwrap record. Kept in the bucket, not in memory, so the cap
+        survives redeploys and app sleeping; otherwise a token could become a public link after all."""
+        key = f"{k_unwraps(gift_id)}{token_hash}.json"
+        async with locks.setdefault(gift_id, asyncio.Lock()):
+            raw = await run(storage.get, key)
+            if raw is None:
+                raise ApiError(401, "bad_token")
+            record: dict[str, Any] = json.loads(raw)
+            counts: dict[str, int] = record.setdefault("fetches", {})
+            used = counts.get(str(index), 0)
+            if used >= settings.fetches_per_file_per_token:
+                raise ApiError(429, "download_limit")
+            counts[str(index)] = used + 1
+            await run(storage.put, key, json.dumps(record).encode())
+
     def blob_response(data: bytes) -> Response:
         return Response(content=data, media_type="application/octet-stream")
 
@@ -410,10 +426,8 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
         role, token_hash = await authorize(gift_id, meta, authorization)
         if not 0 <= index < len(meta["fileSizes"]):
             raise ApiError(404, "not_found")
-        if role == "recipient" and not fetches.take(
-            f"{token_hash}:{gift_id}:{index}", settings.fetches_per_file_per_token
-        ):
-            raise ApiError(429, "download_limit")
+        if role == "recipient":
+            await take_fetch(gift_id, token_hash, index)
         data = await run(storage.get, k_blob(gift_id, f"file-{index}"))
         if data is None:
             raise ApiError(404, "not_found")

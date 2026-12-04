@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from datetime import timedelta
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
+from rozbal.app import create_app
 from rozbal.ids import b64u_encode
 
 from .conftest import Harness
@@ -159,6 +162,18 @@ def test_download_cap_per_token(make: Any) -> None:
     assert h.client.get(url, headers=bearer(gift.delete_token)).status_code == 200
 
 
+def test_download_cap_survives_restart(make: Any) -> None:
+    # App sleeping restarts the process; the count must come back from the bucket.
+    h: Harness = make(fetches_per_file_per_token=2)
+    gift = h.create(files=[b"x", b"y"])
+    token = h.unwrap(gift).json()["unwrapToken"]
+    url = f"/api/gifts/{gift.gift_id}/files/"
+    assert [h.client.get(url + "0", headers=bearer(token)).status_code for _ in range(2)] == [200, 200]
+    woken = Harness(h.settings, h.storage, h.clock)
+    assert woken.client.get(url + "0", headers=bearer(token)).status_code == 429
+    assert woken.client.get(url + "1", headers=bearer(token)).status_code == 200
+
+
 # ------------------------------------------------------------------ delete and expiry
 
 
@@ -192,6 +207,16 @@ def test_expiry_and_cleanup(h: Harness) -> None:
     assert h.client.get(f"/api/gifts/{gift.gift_id}/manifest", headers=headers).status_code == 410
     removed = asyncio.run(h.app.state.cleanup())
     assert removed == 1
+    assert h.storage.scan("") == []
+
+
+def test_cleanup_runs_at_startup(h: Harness) -> None:
+    h.create()
+    h.clock.advance(days=91)
+    with TestClient(create_app(h.settings, h.storage, h.clock)):
+        deadline = time.monotonic() + 5
+        while h.storage.scan("gifts/") and time.monotonic() < deadline:
+            time.sleep(0.02)
     assert h.storage.scan("") == []
 
 

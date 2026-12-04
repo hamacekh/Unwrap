@@ -4,7 +4,8 @@ from collections import defaultdict, deque
 
 
 class RateLimiter:
-    """Sliding-window counters kept in memory. They reset on redeploy, which is fine for abuse brakes."""
+    """Sliding-window counters kept in memory. They reset on redeploy and when the service sleeps,
+    which is fine for brakes on bursts; the limits that must hold for good live in the bucket."""
 
     def __init__(self) -> None:
         self._hits: dict[str, deque[float]] = defaultdict(deque)
@@ -32,20 +33,3 @@ class RateLimiter:
         for key in list(self._hits):
             if not self._prune(key, now, window):
                 del self._hits[key]
-
-
-class FetchCounter:
-    """Counts downloads of one file through one unwrap token, so a token can't become a public link."""
-
-    def __init__(self) -> None:
-        self._counts: dict[str, int] = defaultdict(int)
-
-    def take(self, key: str, limit: int) -> bool:
-        if self._counts[key] >= limit:
-            return False
-        self._counts[key] += 1
-        return True
-
-    def forget_gift(self, gift_id: str) -> None:
-        for key in [k for k in self._counts if f":{gift_id}:" in k]:
-            del self._counts[key]

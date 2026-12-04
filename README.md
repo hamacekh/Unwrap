@@ -2,6 +2,8 @@
 
 Send a message and files as a gift link that can be unwrapped from a chosen time, for example on Christmas Eve. Everything is encrypted in the sender's browser; the server only ever stores ciphertext and deletes it after 90 days.
 
+Running at **https://jezisek.slouzi.cz**.
+
 - No accounts, no ads, no trackers, no third-party requests.
 - Czech and English.
 - Up to 5 files (25 MB in total) and a message per gift. Images, PDFs and audio are previewed in the page.
@@ -23,7 +25,7 @@ unwrapProof = HKDF-SHA256(linkSecret || pwKey, salt, "rozbal/v1/unwrap-proof")
 - Every blob is AES-256-GCM with a random IV and the blob's name as additional data, so blobs can't be swapped.
 - To unwrap, the browser sends `unwrapProof`; the server compares it with the SHA-256 it stored. A wrong password is rejected before anything is counted, and since the encrypted content is served only after a valid proof, a password can only be guessed online, against the rate limit.
 
-**What the server sees:** gift ID, blob sizes, file count, unlock time, expiry, whether a password is set, the salt, hashes of the proof and tokens, unwrap times, and client IPs for rate limiting (in memory only).
+**What the server sees:** gift ID, blob sizes, file count, unlock time, expiry, whether a password is set, the salt, hashes of the proof and tokens, unwrap times and download counts per token, and client IPs for rate limiting (in memory only).
 
 The app writes no access log and keeps no IPs. The hosting platform's edge (Railway) keeps its own HTTP logs, including request paths (which contain gift IDs, never keys) and client IPs, for its retention period.
 
@@ -59,9 +61,14 @@ python e2e/smoke.py http://localhost:8000            # PW_CHANNEL=chrome to use 
 1. Create a project with a **Bucket** and a service from this repository. Railway builds the `Dockerfile` in the root.
 2. On the service, add the bucket's variables as references: `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION`, `ENDPOINT`.
 3. Set `ADMIN_TOKEN` (for takedowns) and `ABUSE_CONTACT` (an e-mail address shown on the info page).
-4. Set the health check path to `/healthz`, keep **one replica**, and generate a domain.
+4. Set the health check path to `/healthz`, keep **one replica**, and generate a domain or add your own.
+5. Optionally turn on **Serverless** (app sleeping), so the service stops when nobody uses it.
 
-The service is stateless: everything lives in the bucket, so redeploys don't lose data.
+The service is stateless: everything lives in the bucket, so redeploys and sleeping don't lose data. With sleeping on:
+
+- The first request after a quiet spell waits for a cold start. The pages retry API calls for about 20 seconds while the service wakes.
+- Expired gifts are deleted at every start and then hourly while the service is up, so one may sit in the bucket until the next visit. The API refuses it from the moment it expires either way.
+- The unwrap limit, the download cap per token, the daily creation cap and the storage cap live in the bucket and hold across restarts. The per-IP rate limits are in memory and reset when the service sleeps or redeploys.
 
 ### Configuration
 
