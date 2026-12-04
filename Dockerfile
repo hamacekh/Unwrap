@@ -26,4 +26,5 @@ RUN useradd --create-home --uid 10001 rozbal
 USER rozbal
 EXPOSE 8000
 # One worker on purpose: rate limits and the per-gift unwrap lock live in this process.
-CMD ["sh", "-c", "exec uvicorn rozbal.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
+# No access log: request paths contain gift IDs.
+CMD ["sh", "-c", "exec uvicorn rozbal.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --no-access-log"]

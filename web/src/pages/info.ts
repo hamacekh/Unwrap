@@ -23,7 +23,7 @@ const copy = {
       'Kolik má souborů a jak jsou velké',
       'Jestli je zamčený heslem',
       'Kolikrát a kdy byl rozbalen',
-      'Tvoji IP adresu, jen na chvíli kvůli ochraně před zneužitím. Neukládáme ji.',
+      'Tvoji IP adresu, jen na chvíli kvůli ochraně před zneužitím. Aplikace ji neukládá; hosting Railway ji krátce drží ve svých provozních záznamech.',
     ],
     careTitle: 'Na co si dát pozor',
     care: [
@@ -54,7 +54,7 @@ const copy = {
       'How many files it has and how big they are',
       'Whether it is locked with a password',
       'How often and when it was unwrapped',
-      'Your IP address, briefly, to prevent abuse. We don’t store it.',
+      'Your IP address, briefly, to prevent abuse. The app doesn’t store it; the Railway hosting keeps it briefly in its operational logs.',
     ],
     careTitle: 'Good to know',
     care: [

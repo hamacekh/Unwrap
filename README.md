@@ -25,6 +25,8 @@ unwrapProof = HKDF-SHA256(linkSecret || pwKey, salt, "rozbal/v1/unwrap-proof")
 
 **What the server sees:** gift ID, blob sizes, file count, unlock time, expiry, whether a password is set, the salt, hashes of the proof and tokens, unwrap times, and client IPs for rate limiting (in memory only).
 
+The app writes no access log and keeps no IPs. The hosting platform's edge (Railway) keeps its own HTTP logs, including request paths (which contain gift IDs, never keys) and client IPs, for its retention period.
+
 **Threat model, honestly:** this is a web app, so you trust the server to deliver the published JavaScript. Whoever controls a deployment could ship code that leaks keys. The code is public so that it can be checked. The unlock time is enforced by the server, not by cryptography.
 
 ## Layout
