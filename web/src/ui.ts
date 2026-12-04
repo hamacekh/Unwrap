@@ -6,7 +6,13 @@ import './styles.css';
 import { h, icon } from './dom';
 import { lang, setLang, t, type Lang } from './i18n';
 
-export function header(onLangChange: (lang: Lang) => void, leading?: HTMLElement): HTMLElement {
+export const SOURCE_URL = 'https://github.com/hamacekh/Unwrap';
+
+export function header(
+  onLangChange: (lang: Lang) => void,
+  leading?: HTMLElement,
+  actions: HTMLElement[] = [],
+): HTMLElement {
   const toggle = h(
     'button',
     {
@@ -21,13 +27,19 @@ export function header(onLangChange: (lang: Lang) => void, leading?: HTMLElement
     },
     t('switchLang'),
   );
-  return h('header', { class: 'header' }, leading ?? h('a', { class: 'wordmark', href: '/' }, t('brand')), toggle);
+  return h(
+    'header',
+    { class: 'header' },
+    leading ?? h('a', { class: 'wordmark', href: '/' }, t('brand')),
+    actions.length ? h('div', { class: 'header-actions' }, actions, toggle) : toggle,
+  );
 }
 
-export function footer(options: { info?: boolean } = {}): HTMLElement {
+export function footer(options: { info?: boolean; source?: boolean } = {}): HTMLElement {
   const links = [
     options.info === false ? null : h('a', { href: '/info' }, t('footerInfo')),
     h('a', { href: '/info#zneuziti' }, t('footerAbuse')),
+    options.source ? h('a', { href: SOURCE_URL, rel: 'noopener noreferrer' }, t('footerSource')) : null,
   ];
   return h(
     'footer',

@@ -53,6 +53,12 @@ const ICONS = {
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12 L20 3 M17 6 L19 8 M15 8 L17 10"/>',
   eye: '<path d="M2 12 C 5 6, 19 6, 22 12 C 19 18, 5 18, 2 12 Z"/><circle cx="12" cy="12" r="3"/>',
   spinner: '<circle cx="12" cy="12" r="9" opacity="0.3"/><path d="M12 3 a9 9 0 0 1 9 9"/>',
+  laptop: '<rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19 H22 L20.5 15 H3.5 Z"/>',
+  server: '<rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="7" rx="1.5"/><path d="M8 6.5 H8.01 M8 17.5 H8.01"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18 H13"/>',
+  clip: '<path d="M21 11 L12 20 A5 5 0 0 1 5 13 L14 4 A3.5 3.5 0 0 1 19 9 L10 18 A2 2 0 0 1 7 15 L15 7"/>',
+  calendar: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10 H20 M8 3 V7 M16 3 V7"/>',
+  shield: '<path d="M12 3 L20 6 V12 C20 16.5 16.5 19.5 12 21 C7.5 19.5 4 16.5 4 12 V6 Z"/><path d="M9 12 L11 14 L15 10"/>',
   brokenLink:
     '<path d="M52 40 L62 30 a14 14 0 0 1 20 20 L72 60"/><path d="M48 60 L38 70 a14 14 0 0 0 20 20 L68 80"/><path class="accent" d="M44 34 L40 26 M34 44 L26 40 M76 86 L80 94 M86 76 L94 80"/>',
   emptyBox:

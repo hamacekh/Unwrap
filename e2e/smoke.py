@@ -41,7 +41,11 @@ def context(browser: Browser) -> BrowserContext:
 
 def create_gift(page: Page, *, password: str | None, unlock_tomorrow: bool = False) -> tuple[str, str]:
     page.goto(BASE + "/")
-    expect(page.get_by_role("heading", name="Zabal dárek")).to_be_visible()
+    expect(page.get_by_role("heading", name="Zabal dárek do odkazu")).to_be_visible()
+    shot(page, "l1-landing")
+    page.get_by_role("link", name="Zabalit dárek").first.click()
+    expect(page).to_have_url(BASE + "/zabalit")
+    expect(page.get_by_role("heading", name="Zabal dárek", exact=True)).to_be_visible()
     page.get_by_label("Pro", exact=True).fill("Bety")
     page.get_by_label("Od", exact=True).fill("Jenda")
     page.get_by_label("Vzkaz").fill("Veselé Vánoce! Podrobnosti: https://example.cz/vstupenky.")

@@ -35,7 +35,7 @@ The app writes no access log and keeps no IPs. The hosting platform's edge (Rail
 
 ```
 server/   FastAPI app (Python 3.12+, uv): API, bucket storage, limits, cleanup
-web/      Vite + TypeScript pages: create, open, delete, info; crypto in web/src/crypto.ts
+web/      Vite + TypeScript pages: landing (/), create (/zabalit), open (/g/<id>), delete, info; crypto in web/src/crypto.ts
 e2e/      End-to-end smoke test (Playwright, Python)
 ```
 

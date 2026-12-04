@@ -7,6 +7,7 @@ const page = (name: string) => resolve(import.meta.dirname, `${name}.html`);
 export default defineConfig({
   input: {
     index: page('index'),
+    create: page('create'),
     open: page('open'),
     delete: page('delete'),
     info: page('info'),

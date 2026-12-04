@@ -3,9 +3,7 @@
 import { api } from '../api';
 import { h, icon } from '../dom';
 import { lang, preferredLang, setLang } from '../i18n';
-import { backLink, footer, header, mount } from '../ui';
-
-const SOURCE = 'https://github.com/hamacekh/unwrap';
+import { backLink, footer, header, mount, SOURCE_URL } from '../ui';
 
 const copy = {
   cs: {
@@ -95,7 +93,7 @@ function render(): HTMLElement {
         'ul',
         { class: 'bullets' },
         c.care.map((item) => h('li', {}, item)),
-        h('li', {}, c.codeBefore, h('a', { href: SOURCE, rel: 'noopener noreferrer' }, c.codeLink), c.codeAfter),
+        h('li', {}, c.codeBefore, h('a', { href: SOURCE_URL, rel: 'noopener noreferrer' }, c.codeLink), c.codeAfter),
       ),
     ),
     h(

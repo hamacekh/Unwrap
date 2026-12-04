@@ -280,12 +280,13 @@ def test_healthz(h: Harness) -> None:
 
 
 def test_pages_served_from_static_dir(make: Any, tmp_path: Any) -> None:
-    for name in ["index.html", "open.html", "delete.html", "info.html"]:
+    for name in ["index.html", "create.html", "open.html", "delete.html", "info.html"]:
         (tmp_path / name).write_text(name)
     (tmp_path / "assets").mkdir()
     (tmp_path / "assets" / "app.js").write_text("js")
     h: Harness = make(static_dir=str(tmp_path))
     assert h.client.get("/").text == "index.html"
+    assert h.client.get("/zabalit").text == "create.html"
     assert h.client.get("/g/AbCdEfGhIjKl").text == "open.html"
     assert h.client.get("/g/AbCdEfGhIjKl/delete").text == "delete.html"
     assert h.client.get("/info").text == "info.html"
