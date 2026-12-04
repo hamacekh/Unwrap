@@ -54,12 +54,12 @@ export function backLink(href: string): HTMLElement {
 }
 
 /** Renders a page into #app; `render` is called again whenever the language changes. */
-export function mount(render: () => HTMLElement): () => void {
+export function mount(render: () => HTMLElement, title: () => string = () => t('brand')): () => void {
   const root = document.getElementById('app');
   if (!root) throw new Error('#app missing');
   const draw = () => {
     root.replaceChildren(render());
-    document.title = `${t('brand')}`;
+    document.title = title();
   };
   draw();
   return draw;
