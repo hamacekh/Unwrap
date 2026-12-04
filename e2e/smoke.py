@@ -1,0 +1,193 @@
+"""End-to-end smoke test against a running Rozbal server.
+
+    python e2e/smoke.py http://localhost:8000
+
+Drives real Chrome through: create (files + message + password) → owner view → recipient: wrong
+password, right password, unwrap, previews → reopen without counting → second browser counts →
+locked gift shows a countdown → delete. Fails on any console error (CSP violations included).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
+FIXTURES = Path(__file__).parent / "fixtures"
+SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+errors: list[str] = []
+
+
+def watch(page: Page, label: str) -> Page:
+    def on_console(msg) -> None:  # type: ignore[no-untyped-def]
+        # Expected 4xx answers (wrong password, deleted gift) show up as console errors; anything
+        # else, including CSP violations and script errors, fails the run.
+        if msg.type == "error" and not re.search(r"status of 4\d\d", msg.text):
+            errors.append(f"[{label}] console: {msg.text}")
+
+    page.on("console", on_console)
+    page.on("pageerror", lambda exc: errors.append(f"[{label}] pageerror: {exc}"))
+    return page
+
+
+def context(browser: Browser) -> BrowserContext:
+    return browser.new_context(locale="cs-CZ", viewport={"width": 390, "height": 844}, accept_downloads=True)
+
+
+def create_gift(page: Page, *, password: str | None, unlock_tomorrow: bool = False) -> tuple[str, str]:
+    page.goto(BASE + "/")
+    expect(page.get_by_role("heading", name="Zabal dárek")).to_be_visible()
+    page.get_by_label("Pro", exact=True).fill("Bety")
+    page.get_by_label("Od", exact=True).fill("Jenda")
+    page.get_by_label("Vzkaz").fill("Veselé Vánoce! Podrobnosti: https://example.cz/vstupenky.")
+    page.locator("#gift-files").set_input_files(
+        [str(FIXTURES / n) for n in ["fotka.png", "vstupenky.pdf", "pisnicka.wav", "poznamka.svg"]]
+    )
+    expect(page.locator(".file-row")).to_have_count(4)
+    shot(page, "c1-form")
+    if unlock_tomorrow:
+        page.get_by_role("radio", name="Od data a času").click()
+        page.locator("#gift-date").fill((date.today() + timedelta(days=2)).isoformat())
+        page.locator("#gift-time").fill("18:00")
+    if password:
+        page.locator("#gift-password").fill(password)
+        page.locator("#gift-hint").fill("Kde jsme se potkali")
+    page.get_by_role("button", name="Zabalit dárek").click()
+    expect(page.get_by_role("heading", name="Dárek je zabalený")).to_be_visible(timeout=20000)
+    link = page.locator(".mono").inner_text()
+    assert re.match(rf"^{re.escape(BASE)}/g/[A-Za-z0-9]{{12}}#[A-Za-z0-9_-]{{22}}$", link), link
+    if password:
+        expect(page.get_by_text("Nezapomeň obdarovanému říct heslo.")).to_be_visible()
+    expect(page.locator("canvas.qr")).to_be_visible()
+    shot(page, "c3-created")
+    page.get_by_role("button", name="Kopírovat odkaz pro smazání").scroll_into_view_if_needed()
+    delete_link = page.evaluate(
+        "() => new Promise(r => { const req = indexedDB.open('rozbal'); req.onsuccess = () => {"
+        " const tx = req.result.transaction('gifts'); const all = tx.objectStore('gifts').getAll();"
+        " all.onsuccess = () => r(all.result.at(-1).deleteLink); }; })"
+    )
+    return link, delete_link
+
+
+def shot(page: Page, name: str) -> None:
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(SHOTS / f"{name}.png"), full_page=True)
+
+
+def check_revealed(page: Page) -> None:
+    expect(page.get_by_role("heading", name="Jenda")).to_be_visible(timeout=20000)
+    expect(page.get_by_text("V dárku jsou 4 soubory")).to_be_visible()
+    link = page.locator(".paper a")
+    expect(link).to_have_attribute("href", "https://example.cz/vstupenky")
+    expect(link).to_have_attribute("rel", "noopener noreferrer nofollow")
+    image = page.locator(".file-card img")
+    expect(image).to_be_visible()
+    assert page.evaluate("() => document.querySelector('.file-card img').naturalWidth") == 40
+    expect(page.locator(".file-card canvas")).to_be_visible(timeout=15000)
+    expect(page.get_by_text("Strana 1 ze 2")).to_be_visible()
+    page.get_by_role("button", name="Další strana").click()
+    expect(page.get_by_text("Strana 2 ze 2")).to_be_visible()
+    expect(page.locator(".file-card audio")).to_have_count(1)
+    # The SVG must not be previewed or rendered anywhere: download only.
+    assert page.locator(".file-card img[alt='poznamka.svg']").count() == 0
+    with page.expect_download() as info:
+        page.locator(".file-card", has_text="vstupenky.pdf").get_by_role("link", name="Stáhnout").click()
+    path = info.value.path()
+    assert Path(path).read_bytes() == (FIXTURES / "vstupenky.pdf").read_bytes()
+    expect(page.get_by_text("Dárek zmizí")).to_be_visible()
+    shot(page, "5-revealed")
+
+
+def main() -> None:
+    with sync_playwright() as p:
+        # PW_CHANNEL=chrome uses an installed Chrome; CI uses Playwright's bundled Chromium.
+        browser = p.chromium.launch(channel=os.environ.get("PW_CHANNEL") or None, headless=True)
+
+        sender = context(browser)
+        s = watch(sender.new_page(), "sender")
+        link, delete_link = create_gift(s, password="vánoce")
+        print("created", link)
+
+        # Sender's own browser: owner view, never counted.
+        s.goto(link)
+        expect(s.get_by_role("heading", name="Tohle je tvůj dárek")).to_be_visible(timeout=20000)
+        expect(s.get_by_text("Rozbaleno 0× z 10")).to_be_visible()
+        shot(s, "owner")
+
+        # Recipient: wrong password, then right one.
+        recipient = context(browser)
+        r = watch(recipient.new_page(), "recipient")
+        r.goto(link)
+        expect(r.get_by_role("heading", name="Je čas rozbalit dárek")).to_be_visible(timeout=20000)
+        shot(r, "2-ready")
+        r.get_by_role("button", name="Rozbalit").click()
+        expect(r.get_by_role("heading", name="Dárek je zamčený heslem")).to_be_visible()
+        expect(r.get_by_text("Kde jsme se potkali")).to_be_visible()
+        r.get_by_label("Heslo").fill("špatně")
+        r.get_by_role("button", name="Rozbalit").click()
+        expect(r.get_by_text("Tohle heslo nesedí.")).to_be_visible(timeout=15000)
+        shot(r, "3-password")
+        r.get_by_label("Heslo").fill("vánoce")
+        r.get_by_role("button", name="Rozbalit").click()
+        check_revealed(r)
+
+        # Reopen in the same browser: straight to the open gift, no new count.
+        r.reload()
+        expect(r.get_by_role("heading", name="Jenda")).to_be_visible(timeout=20000)
+        assert r.locator(".gift-stage").count() == 0
+        s.reload()
+        expect(s.get_by_text("Rozbaleno 1× z 10")).to_be_visible(timeout=20000)
+
+        # A second browser counts as a second unwrap.
+        other = context(browser)
+        o = watch(other.new_page(), "other")
+        o.goto(link)
+        o.get_by_role("button", name="Rozbalit").click()
+        o.get_by_label("Heslo").fill("vánoce")
+        o.get_by_role("button", name="Rozbalit").click()
+        expect(o.get_by_role("heading", name="Jenda")).to_be_visible(timeout=20000)
+        s.reload()
+        expect(s.get_by_text("Rozbaleno 2× z 10")).to_be_visible(timeout=20000)
+
+        # Missing key in the link.
+        o.goto(link.split("#")[0])
+        expect(o.get_by_role("heading", name="Odkaz je neúplný")).to_be_visible()
+        shot(o, "e1-incomplete")
+
+        # A gift for later shows the countdown.
+        later_link, _ = create_gift(s, password=None, unlock_tomorrow=True)
+        fresh = context(browser)
+        f = watch(fresh.new_page(), "fresh")
+        f.goto(later_link)
+        expect(f.get_by_role("heading", name="Tvůj dárek už čeká")).to_be_visible(timeout=20000)
+        expect(f.locator(".countdown strong").first).to_have_text(re.compile(r"^[12]$"))
+        shot(f, "1-locked")
+
+        # Info page and delete.
+        f.goto(BASE + "/info")
+        expect(f.get_by_role("heading", name="Jak Rozbal chrání tvůj dárek")).to_be_visible()
+        shot(f, "info")
+        s.goto(delete_link)
+        expect(s.get_by_role("heading", name="Smazat dárek")).to_be_visible(timeout=20000)
+        s.get_by_role("button", name="Smazat dárek").click()
+        expect(s.get_by_role("heading", name="Dárek je smazaný.")).to_be_visible(timeout=20000)
+        r.goto("about:blank")
+        r.goto(link)
+        expect(r.get_by_role("heading", name="Dárek tu už není")).to_be_visible(timeout=20000)
+
+        browser.close()
+
+    if errors:
+        print("\n".join(errors))
+        raise SystemExit(1)
+    print("smoke OK")
+
+
+if __name__ == "__main__":
+    main()
