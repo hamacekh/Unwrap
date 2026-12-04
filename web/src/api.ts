@@ -46,7 +46,40 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The server sleeps when nobody uses it. While it wakes, Railway's proxy may answer with a bare
+ * 502–504 or drop the connection. Our own errors are always JSON, so a gateway status without JSON,
+ * or no answer at all, means "try again in a moment". About 20 seconds in total.
+ */
+export const WAKE_DELAYS_MS = [500, 1000, 2000, 3000, 4000, 4500, 5000];
+
+export function isWakingError(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'network' || error.code === 'unavailable');
+}
+
+function unavailable(status: number, contentType: string | null): boolean {
+  return status >= 502 && status <= 504 && !(contentType ?? '').includes('application/json');
+}
+
+export async function retryWhileWaking<T>(
+  attempt: () => Promise<T>,
+  delays: readonly number[] = WAKE_DELAYS_MS,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!isWakingError(error) || i >= delays.length) throw error;
+      await wait(delays[i]!);
+    }
+  }
+}
+
 async function failure(response: Response): Promise<ApiError> {
+  if (unavailable(response.status, response.headers.get('Content-Type'))) {
+    return new ApiError(response.status, 'unavailable');
+  }
   let body: Record<string, unknown> = {};
   try {
     body = (await response.json()) as Record<string, unknown>;
@@ -56,10 +89,17 @@ async function failure(response: Response): Promise<ApiError> {
   return new ApiError(response.status, typeof body.error === 'string' ? body.error : 'error', body);
 }
 
-async function call(path: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(path, { cache: 'no-store', ...init });
-  if (!response.ok) throw await failure(response);
-  return response;
+function call(path: string, init?: RequestInit): Promise<Response> {
+  return retryWhileWaking(async () => {
+    let response: Response;
+    try {
+      response = await fetch(path, { cache: 'no-store', ...init });
+    } catch {
+      throw new ApiError(0, 'network');
+    }
+    if (!response.ok) throw await failure(response);
+    return response;
+  });
 }
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -89,22 +129,29 @@ export const api = {
   async remove(id: string, deleteToken: string): Promise<void> {
     await call(`/api/gifts/${encodeURIComponent(id)}`, { method: 'DELETE', headers: auth(deleteToken) });
   },
-  /** Uses XHR because fetch can't report upload progress. */
+  /** Retries the whole upload if the server was asleep. */
   create(form: FormData, onProgress: (fraction: number) => void): Promise<Created> {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/gifts');
-      xhr.responseType = 'json';
-      xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable) onProgress(event.loaded / event.total);
-      };
-      xhr.onload = () => {
-        const body = (xhr.response ?? {}) as Record<string, unknown>;
-        if (xhr.status === 201) resolve(body as unknown as Created);
-        else reject(new ApiError(xhr.status, typeof body.error === 'string' ? body.error : 'error', body));
-      };
-      xhr.onerror = () => reject(new ApiError(0, 'network'));
-      xhr.send(form);
-    });
+    return retryWhileWaking(() => upload(form, onProgress));
   },
 };
+
+/** Uses XHR because fetch can't report upload progress. */
+function upload(form: FormData, onProgress: (fraction: number) => void): Promise<Created> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/gifts');
+    xhr.responseType = 'json';
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    xhr.onload = () => {
+      const body = (xhr.response ?? {}) as Record<string, unknown>;
+      if (xhr.status === 201) resolve(body as unknown as Created);
+      else if (unavailable(xhr.status, xhr.getResponseHeader('Content-Type'))) {
+        reject(new ApiError(xhr.status, 'unavailable'));
+      } else reject(new ApiError(xhr.status, typeof body.error === 'string' ? body.error : 'error', body));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'network'));
+    xhr.send(form);
+  });
+}
