@@ -16,6 +16,11 @@ from rozbal.ids import b64u_encode
 from .conftest import Harness
 
 
+def gift_data(storage: Any) -> list[tuple[str, int]]:
+    """Everything stored about gifts; the daily totals file is not about any one gift."""
+    return [item for item in storage.scan("") if not item[0].startswith("stats/")]
+
+
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
@@ -183,7 +188,7 @@ def test_delete_with_delete_token(h: Harness) -> None:
     assert h.client.delete(base, headers=bearer("wrong")).status_code == 403
     assert h.client.delete(base, headers=bearer(gift.delete_token)).status_code == 204
     assert h.client.get(base).status_code == 404
-    assert h.storage.scan("") == []
+    assert gift_data(h.storage) == []
 
 
 def test_admin_takedown(make: Any) -> None:
@@ -195,7 +200,7 @@ def test_admin_takedown(make: Any) -> None:
     url = f"/api/admin/gifts/{gift2.gift_id}"
     assert h2.client.delete(url, headers=bearer("wrong")).status_code == 403
     assert h2.client.delete(url, headers=bearer("s3cret")).status_code == 204
-    assert h2.storage.scan("") == []
+    assert gift_data(h2.storage) == []
 
 
 def test_expiry_and_cleanup(h: Harness) -> None:
@@ -207,7 +212,7 @@ def test_expiry_and_cleanup(h: Harness) -> None:
     assert h.client.get(f"/api/gifts/{gift.gift_id}/manifest", headers=headers).status_code == 410
     removed = asyncio.run(h.app.state.cleanup())
     assert removed == 1
-    assert h.storage.scan("") == []
+    assert gift_data(h.storage) == []
 
 
 def test_cleanup_runs_at_startup(h: Harness) -> None:
@@ -217,7 +222,7 @@ def test_cleanup_runs_at_startup(h: Harness) -> None:
         deadline = time.monotonic() + 5
         while h.storage.scan("gifts/") and time.monotonic() < deadline:
             time.sleep(0.02)
-    assert h.storage.scan("") == []
+    assert gift_data(h.storage) == []
 
 
 def test_cleanup_keeps_live_gifts(h: Harness) -> None:
@@ -285,3 +290,58 @@ def test_pages_served_from_static_dir(make: Any, tmp_path: Any) -> None:
     assert h.client.get("/g/AbCdEfGhIjKl/delete").text == "delete.html"
     assert h.client.get("/info").text == "info.html"
     assert h.client.get("/assets/app.js").text == "js"
+
+
+# ------------------------------------------------------------------ stats
+
+
+def test_stats_count_events_without_ids(make: Any) -> None:
+    h: Harness = make(admin_token="s3cret")
+    gift = h.create(files=[b"x"])
+    token = h.unwrap(gift).json()["unwrapToken"]
+    assert h.unwrap(gift, proof=b64u_encode(b"wrong")).status_code == 403
+    assert h.client.get(f"/api/gifts/{gift.gift_id}/files/0", headers=bearer(token)).status_code == 200
+    second = h.create()
+    assert (
+        h.client.delete(f"/api/gifts/{second.gift_id}", headers=bearer(second.delete_token)).status_code
+        == 204
+    )
+
+    assert h.client.get("/api/admin/stats").status_code == 403
+    assert h.client.get("/api/admin/stats", headers=bearer("wrong")).status_code == 403
+    response = h.client.get("/api/admin/stats", headers=bearer("s3cret"))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+    today = {"created": 2, "unwrapped": 1, "downloads": 1, "deleted": 1}
+    assert body["days"] == {"2026-12-04": today}
+    assert body["totals"] == today
+    assert body["stored"]["gifts"] == 1
+    assert body["stored"]["giftsUnwrapped"] == 1
+    raw = h.storage.get("stats/daily.json")
+    assert raw is not None and gift.gift_id.encode() not in raw and token.encode() not in raw
+
+
+def test_stats_keep_days_and_count_expiry(make: Any) -> None:
+    h: Harness = make(admin_token="s3cret")
+    h.create()
+    h.clock.advance(days=91)
+    h.create()
+    assert asyncio.run(h.app.state.cleanup()) == 1
+    days = h.client.get("/api/admin/stats", headers=bearer("s3cret")).json()["days"]
+    assert list(days) == ["2027-03-05", "2026-12-04"]
+    assert days["2027-03-05"] == {"created": 1, "expired": 1}
+
+
+def test_stats_failure_does_not_fail_the_request(make: Any) -> None:
+    h: Harness = make()
+    original_put = h.storage.put
+
+    def put(key: str, data: bytes) -> None:
+        if key.startswith("stats/"):
+            raise RuntimeError("bucket hiccup")
+        original_put(key, data)
+
+    h.storage.put = put  # type: ignore[method-assign]
+    gift = h.create()
+    assert h.unwrap(gift).status_code == 201

@@ -45,4 +45,5 @@ def test_full_flow_on_s3(make: Any, s3: S3Storage) -> None:
     assert h.client.delete(
         f"/api/gifts/{gift.gift_id}", headers={"Authorization": f"Bearer {gift.delete_token}"}
     )
-    assert s3.scan("") == []
+    assert s3.scan("gifts/") == [] and s3.scan("expiry/") == []
+    assert [key for key, _ in s3.scan("stats/")] == ["stats/daily.json"]
