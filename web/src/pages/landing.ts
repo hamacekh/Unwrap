@@ -2,7 +2,7 @@
 
 import { h, icon, type IconName } from '../dom';
 import { createGift } from '../gift';
-import { lang, preferredLang, setLang } from '../i18n';
+import { lang, preferredLang, setLang, t } from '../i18n';
 import { footer, header, mount } from '../ui';
 
 const CREATE = '/zabalit';
@@ -256,4 +256,4 @@ function render(): HTMLElement {
 }
 
 setLang(preferredLang(), false);
-const redraw = mount(render);
+const redraw = mount(render, () => `${t('brand')} – ${copy[lang()].title}`);

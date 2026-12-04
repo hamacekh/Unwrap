@@ -323,9 +323,11 @@ function contentBlocks(c: Content): HTMLElement[] {
   return blocks;
 }
 
-function expiryNote(): HTMLElement | null {
+function expiryNote(c: Content): HTMLElement | null {
   if (!info) return null;
-  return h('p', { class: 'small row' }, icon('clock', 20), h('span', {}, t('expiresNote', { date: formatDay(info.expiresAt) })));
+  // Only ask to download files when there are some.
+  const key = c.manifest.files.length ? 'expiresNoteFiles' : 'expiresNote';
+  return h('p', { class: 'small row' }, icon('clock', 20), h('span', {}, t(key, { date: formatDay(info.expiresAt) })));
 }
 
 function revealedView(): HTMLElement {
@@ -341,7 +343,7 @@ function revealedView(): HTMLElement {
       : h('h1', {}, t('aGiftForYou')),
     envelope.to ? h('p', { class: 'lead' }, t('forLine', { name: envelope.to })) : null,
   );
-  const main = h('div', { class: 'revealed-main' }, contentBlocks(content), expiryNote());
+  const main = h('div', { class: 'revealed-main' }, contentBlocks(content), expiryNote(content));
   if (fresh) main.classList.add('fade-in');
   return h('main', { class: 'page wide' }, header(() => redraw()), h('div', { class: 'revealed-grid' }, side, main), footer());
 }
