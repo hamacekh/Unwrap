@@ -1017,23 +1017,6 @@ h2.section-title {
   text-align: center;
   text-wrap: balance;
 }
-.hero-secure {
-  margin: -8px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  column-gap: 8px;
-  font-size: 14px;
-  line-height: 1.4;
-  color: var(--ink-2);
-}
-.hero-secure a {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  font-weight: 500;
-}
 
 .steps {
   margin: 0;
@@ -1298,11 +1281,6 @@ h2.section-title {
   .hero-actions .btn {
     width: auto;
     padding: 0 36px;
-  }
-  .hero-secure {
-    margin-top: -12px;
-    justify-content: flex-start;
-    font-size: 15px;
   }
   .hero-actions .btn-outline {
     min-height: 56px;

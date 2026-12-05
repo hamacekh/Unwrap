@@ -18,7 +18,7 @@ const copy = {
     title: 'Zabal dárek do odkazu',
     lead: 'Vstupenky, fotky nebo vzkaz pošleš jako jeden odkaz. Obdarovaný ho rozbalí v prohlížeči, až nastane čas, který vybereš. Třeba na Štědrý večer.',
     free: 'Zdarma a bez registrace',
-    secure: 'Chráněno koncovým šifrováním.',
+    secure: 'Data jsou zabezpečená koncovým šifrováním.',
     secureLink: 'Co to znamená?',
     howTitle: 'Jak to funguje',
     steps: [
@@ -48,7 +48,7 @@ const copy = {
     title: 'Wrap a gift in a link',
     lead: 'Send tickets, photos or a message as one link. The recipient unwraps it in the browser when the time you pick comes. On Christmas Eve, for example.',
     free: 'Free, no sign-up',
-    secure: 'Protected by end-to-end encryption.',
+    secure: 'Your data is protected by end-to-end encryption.',
     secureLink: 'What does that mean?',
     howTitle: 'How it works',
     steps: [
@@ -135,7 +135,6 @@ function render(): HTMLElement {
         h('a', { class: 'btn-outline wide-only', href: '#jak' }, c.navHow),
       ),
       h('span', { class: 'small muted' }, c.free),
-      h('p', { class: 'hero-secure' }, icon('lock', 16, 'gold'), h('span', {}, c.secure), h('a', { href: '/info' }, c.secureLink)),
     ),
   );
 
@@ -191,6 +190,7 @@ function render(): HTMLElement {
       h(
         'ul',
         { class: 'facts' },
+        h('li', {}, icon('lock', 26, 'gold'), h('span', {}, c.secure, ' ', h('a', { href: '/info' }, c.secureLink))),
         c.facts.map((fact, i) => h('li', {}, icon(factIcons[i]!, 26, 'gold'), h('span', {}, fact))),
       ),
     ),
