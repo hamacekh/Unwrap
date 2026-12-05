@@ -1,4 +1,4 @@
-// /: what Rozbal is, in three pictures and one diagram. The form itself lives at /zabalit.
+// /: what Rozbal is, in three pictures. The form lives at /zabalit; /info explains the encryption.
 
 import { h, icon, type IconName } from '../dom';
 import { createGift } from '../gift';
@@ -18,6 +18,8 @@ const copy = {
     title: 'Zabal dárek do odkazu',
     lead: 'Vstupenky, fotky nebo vzkaz pošleš jako jeden odkaz. Obdarovaný ho rozbalí v prohlížeči, až nastane čas, který vybereš. Třeba na Štědrý večer.',
     free: 'Zdarma a bez registrace',
+    secure: 'Data jsou zabezpečená koncovým šifrováním.',
+    secureLink: 'Co to znamená?',
     howTitle: 'Jak to funguje',
     steps: [
       {
@@ -32,17 +34,6 @@ const copy = {
     ],
     when: '24. 12. 18:00',
     openLabel: 'Otevřený dárek',
-    lockTitle: 'Dovnitř uvidí jen obdarovaný',
-    lockLead: 'Dárek se zamkne už ve tvém prohlížeči. Klíč je schovaný v odkazu a na server se nikdy nedostane.',
-    nodes: [
-      ['Ty', 'zamkneš dárek ve svém prohlížeči'],
-      ['Server', 'drží jen zamčená data, klíč nemá'],
-      ['Obdarovaný', 'odemkne dárek klíčem z odkazu'],
-    ],
-    locked: 'zamčeno',
-    key: ['klíč', 'v odkazu'],
-    password: 'Můžeš přidat i heslo. Pak dárek otevře jen ten, kdo má odkaz i heslo.',
-    more: 'Jak přesně to funguje',
     factsTitle: 'Dobré vědět',
     facts: ['Až 5 souborů, dohromady 25 MB', 'Dárek vydrží 3 měsíce, pak se sám smaže', 'Žádné účty, reklamy ani sledování'],
     ctaTitle: 'Máš co zabalit?',
@@ -57,6 +48,8 @@ const copy = {
     title: 'Wrap a gift in a link',
     lead: 'Send tickets, photos or a message as one link. The recipient unwraps it in the browser when the time you pick comes. On Christmas Eve, for example.',
     free: 'Free, no sign-up',
+    secure: 'Your data is protected by end-to-end encryption.',
+    secureLink: 'What does that mean?',
     howTitle: 'How it works',
     steps: [
       { title: 'Wrap', text: 'Write a message and add files, like tickets or photos. Choose when the gift can be unwrapped.' },
@@ -68,17 +61,6 @@ const copy = {
     ],
     when: 'Dec 24, 6 pm',
     openLabel: 'An open gift',
-    lockTitle: 'Only the recipient can look inside',
-    lockLead: 'The gift is locked in your browser. The key is hidden in the link and never reaches the server.',
-    nodes: [
-      ['You', 'lock the gift in your browser'],
-      ['Server', 'holds only locked data, never the key'],
-      ['Recipient', 'unlocks it with the key from the link'],
-    ],
-    locked: 'locked',
-    key: ['key', 'in the link'],
-    password: 'You can add a password too. Then only someone with both the link and the password can open the gift.',
-    more: 'How it works in detail',
     factsTitle: 'Good to know',
     facts: ['Up to 5 files, 25 MB in total', 'A gift lasts 3 months, then deletes itself', 'No accounts, ads or tracking'],
     ctaTitle: 'Got something to wrap?',
@@ -180,17 +162,6 @@ function render(): HTMLElement {
     );
   });
 
-  const nodeIcons: IconName[] = ['laptop', 'server', 'phone'];
-  const flowItems: HTMLElement[] = [];
-  c.nodes.forEach(([who, what], i) => {
-    if (i > 0) {
-      flowItems.push(
-        h('li', { class: 'flow-link', 'aria-hidden': 'true' }, h('span', { class: 'flow-arrow' }), h('span', { class: 'flow-label' }, c.locked)),
-      );
-    }
-    flowItems.push(h('li', { class: 'flow-node' }, icon(nodeIcons[i]!, 28), h('span', {}, h('b', {}, who), h('br'), what)));
-  });
-
   const factIcons: IconName[] = ['clip', 'calendar', 'shield'];
 
   return h(
@@ -214,29 +185,12 @@ function render(): HTMLElement {
     ),
     h(
       'section',
-      { class: 'landing-section center', 'aria-labelledby': 'lock-title' },
-      h('h2', { id: 'lock-title', class: 'section-title' }, c.lockTitle),
-      h('p', { class: 'lead narrow' }, c.lockLead),
-      h(
-        'div',
-        { class: 'flow' },
-        h(
-          'div',
-          { class: 'keypath', 'aria-hidden': 'true' },
-          h('span', { class: 'keybadge' }, icon('key', 18, 'gold'), h('span', {}, h('span', {}, c.key[0]), ' ', h('span', {}, c.key[1]))),
-        ),
-        h('ol', { class: 'flow-nodes' }, flowItems),
-      ),
-      h('p', { class: 'small narrow' }, c.password),
-      h('a', { class: 'text-link', href: '/info' }, c.more),
-    ),
-    h(
-      'section',
       { class: 'landing-section', 'aria-labelledby': 'facts-title' },
       h('h2', { id: 'facts-title', class: 'section-title' }, c.factsTitle),
       h(
         'ul',
         { class: 'facts' },
+        h('li', {}, icon('lock', 26, 'gold'), h('span', {}, c.secure, ' ', h('a', { href: '/info' }, c.secureLink))),
         c.facts.map((fact, i) => h('li', {}, icon(factIcons[i]!, 26, 'gold'), h('span', {}, fact))),
       ),
     ),

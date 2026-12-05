@@ -1,16 +1,24 @@
 // /info: plain-language explanation of what Rozbal encrypts, and how to report abuse.
 
 import { api } from '../api';
-import { h, icon } from '../dom';
+import { h, icon, type IconName } from '../dom';
 import { lang, preferredLang, setLang } from '../i18n';
 import { backLink, footer, header, mount, SOURCE_URL } from '../ui';
 
 const copy = {
   cs: {
     title: 'Jak Rozbal chrání tvůj dárek',
-    lead: 'Dárek se zamkne už u toho, kdo ho posílá. K nám na server dorazí jen zamčený a klíč od něj máš jen ty.',
+    lead: 'Rozbal používá koncové šifrování. Dárek se zamkne už u toho, kdo ho posílá, a odemknout ho jde jen na druhém konci, u obdarovaného. Nikdo mezi nimi do něj nevidí, ani náš server.',
     howTitle: 'Jak to funguje',
     how: 'Představ si zamčenou krabici. Dárce ji zamkne u sebe v prohlížeči a klíč vloží do odkazu, za znak #. Tahle část odkazu se k nám nikdy neposílá. Na serveru tak hlídáme jen zamčenou krabici a otevřít ji nemůžeme, ani kdybychom chtěli.',
+    nodes: [
+      ['Ty', 'zamkneš dárek ve svém prohlížeči'],
+      ['Server', 'drží jen zamčená data, klíč nemá'],
+      ['Obdarovaný', 'odemkne dárek klíčem z odkazu'],
+    ],
+    arrowLabel: 'zamčeno',
+    key: ['klíč', 'v odkazu'],
+    password: 'Můžeš přidat i heslo. Pak dárek otevře jen ten, kdo má odkaz i heslo.',
     lockedTitle: 'Co je zamčené (zašifrované)',
     locked: ['Vzkaz', 'Soubory i jejich názvy', 'Jména na visačce „Pro“ a „Od“', 'Nápověda k heslu. Samotné heslo k nám vůbec neodchází.'],
     seenTitle: 'Co vidíme my',
@@ -39,9 +47,17 @@ const copy = {
   },
   en: {
     title: 'How Rozbal protects your gift',
-    lead: 'The gift is locked on the sender’s side. It reaches our server only locked, and only you hold the key.',
+    lead: 'Rozbal uses end-to-end encryption. The gift is locked on the sender’s side and can be unlocked only at the other end, by the recipient. Nobody in between can look inside, not even our server.',
     howTitle: 'How it works',
     how: 'Picture a locked box. The sender locks it in their own browser and puts the key into the link, after the # sign. That part of the link is never sent to us. All we keep is the locked box, and we couldn’t open it even if we wanted to.',
+    nodes: [
+      ['You', 'lock the gift in your browser'],
+      ['Server', 'holds only locked data, never the key'],
+      ['Recipient', 'unlocks it with the key from the link'],
+    ],
+    arrowLabel: 'locked',
+    key: ['key', 'in the link'],
+    password: 'You can add a password too. Then only someone with both the link and the password can open the gift.',
     lockedTitle: 'What is locked (encrypted)',
     locked: ['The message', 'The files and their names', 'The names on the “To” and “From” tag', 'The password hint. The password itself never reaches us.'],
     seenTitle: 'What we can see',
@@ -72,6 +88,30 @@ const copy = {
 
 let contact = '';
 
+/** You → server → recipient carry only locked data; the key takes the dashed route in the link. */
+function keyFlow(c: (typeof copy)['cs']): HTMLElement {
+  const nodeIcons: IconName[] = ['laptop', 'server', 'phone'];
+  const items: HTMLElement[] = [];
+  c.nodes.forEach(([who, what], i) => {
+    if (i > 0) {
+      items.push(
+        h('li', { class: 'flow-link', 'aria-hidden': 'true' }, h('span', { class: 'flow-arrow' }), h('span', { class: 'flow-label' }, c.arrowLabel)),
+      );
+    }
+    items.push(h('li', { class: 'flow-node' }, icon(nodeIcons[i]!, 28), h('span', {}, h('b', {}, who), h('br'), what)));
+  });
+  return h(
+    'div',
+    { class: 'flow' },
+    h(
+      'div',
+      { class: 'keypath', 'aria-hidden': 'true' },
+      h('span', { class: 'keybadge' }, icon('key', 18, 'gold'), h('span', {}, h('span', {}, c.key[0]), ' ', h('span', {}, c.key[1]))),
+    ),
+    h('ol', { class: 'flow-nodes' }, items),
+  );
+}
+
 function render(): HTMLElement {
   const c = copy[lang()];
   const list = (items: string[], glyph: 'lock' | 'eye', gold: boolean) =>
@@ -82,7 +122,14 @@ function render(): HTMLElement {
     { class: 'page' },
     header(() => redraw(), backLink('/')),
     h('div', { class: 'field' }, h('h1', {}, c.title), h('p', { class: 'lead' }, c.lead)),
-    h('section', { class: 'field' }, h('h2', { class: 'display' }, c.howTitle), h('p', { class: 'small' }, c.how)),
+    h(
+      'section',
+      { class: 'field' },
+      h('h2', { class: 'display' }, c.howTitle),
+      h('p', { class: 'small' }, c.how),
+      keyFlow(c),
+      h('p', { class: 'small' }, c.password),
+    ),
     h('section', { class: 'card' }, h('h2', {}, c.lockedTitle), list(c.locked, 'lock', true)),
     h('section', { class: 'card' }, h('h2', {}, c.seenTitle), h('p', { class: 'small' }, c.seenLead), list(c.seen, 'eye', false)),
     h(
