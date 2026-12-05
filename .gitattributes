@@ -1,0 +1,3 @@
+compat/** -text -diff
+compat/**/*.json text eol=lf diff
+compat/**/*.md text eol=lf diff

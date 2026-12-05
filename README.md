@@ -56,6 +56,13 @@ cd server && uv run pytest && uv run ruff check . && uv run mypy rozbal
 python e2e/smoke.py http://localhost:8000            # PW_CHANNEL=chrome to use an installed Chrome
 ```
 
+### Backward compatibility
+
+Gifts made by every earlier version must keep opening for their 90 days. `compat/` holds frozen
+gifts: the exact objects an earlier server stored, with their links and passwords. Tests in the web,
+server and browser layers open them with today's code; see [compat/README.md](compat/README.md),
+including what to do when the stored format changes.
+
 ## Deploying on Railway
 
 1. Create a project with a **Bucket** and a service from this repository. Railway builds the `Dockerfile` in the root.

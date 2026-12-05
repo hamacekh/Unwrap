@@ -1,0 +1,119 @@
+{
+  "generatedAt": "2026-12-05T14:10:17.507901+00:00",
+  "commit": "a403319",
+  "gifts": [
+    {
+      "case": "text",
+      "giftId": "esSgxE6NTKmO",
+      "link": "/g/esSgxE6NTKmO#2yO970FuHIjbDYVchnBa0A",
+      "deleteLink": "/g/esSgxE6NTKmO/delete#2yO970FuHIjbDYVchnBa0A.bEY14PqrbvJc9gOZ0mMntBl1tSxkHNgzSp8-2pSgqZg",
+      "password": null,
+      "proof": "DlxQIg4a-5JCvHXc_AomQHkbKNEwI5ZQkbRH6rukJlA",
+      "createdAt": "2026-12-05T14:10:17.507901Z",
+      "unlockAt": null,
+      "expiresAt": "2027-03-05T14:10:17.507901Z",
+      "expect": {
+        "envelope": {
+          "to": "Žofie",
+          "from": "Jenda",
+          "lang": "cs"
+        },
+        "message": "Veselé Vánoce! 🎄 Vstupenky najdeš na https://example.cz/vstupenky.",
+        "files": []
+      },
+      "openedBefore": null
+    },
+    {
+      "case": "files-password",
+      "giftId": "uqFkfwgR08MZ",
+      "link": "/g/uqFkfwgR08MZ#uDi_-jMiK4Isd6ktYBgXWA",
+      "deleteLink": "/g/uqFkfwgR08MZ/delete#uDi_-jMiK4Isd6ktYBgXWA.g6AVDC84NhisfHBKYiF9T6dQhYFuoetLhGSXj1VVmIM",
+      "password": "Štědrý večer 24",
+      "proof": "msAYYtyVrt-gAvDv8K5Ovt9qI5jYALUdwyTCQA5_7xo",
+      "createdAt": "2026-12-05T14:10:17.507901Z",
+      "unlockAt": null,
+      "expiresAt": "2027-03-05T14:10:17.507901Z",
+      "expect": {
+        "envelope": {
+          "to": "Ondřej",
+          "from": "Bára",
+          "lang": "en",
+          "hint": "Kde jsme se poznali"
+        },
+        "message": "Two tickets, see you there.",
+        "files": [
+          {
+            "name": "vstupenky.pdf",
+            "size": 850,
+            "sha256": "7a2303b05bca3017c95e473174de01c840614a5efc47ba586716696c19ab9ba3"
+          },
+          {
+            "name": "fotka.png",
+            "size": 180,
+            "sha256": "a2f9227162eb8e5d9830aca63f921fd4509f36af4590742e444051c170c5e3d1"
+          }
+        ]
+      },
+      "openedBefore": null
+    },
+    {
+      "case": "locked",
+      "giftId": "4t2i0n1c3sRw",
+      "link": "/g/4t2i0n1c3sRw#V1zP18PqeiZ_xfAahnazaQ",
+      "deleteLink": "/g/4t2i0n1c3sRw/delete#V1zP18PqeiZ_xfAahnazaQ.vDFzkoFzqZrib0NRnqPNcgt3Tcqy0lq8n6Dn6tt0Roc",
+      "password": null,
+      "proof": "ujTltzqzLKejEvrvEDMplgl6rmm5g9C4HsaS4UNPh3I",
+      "createdAt": "2026-12-05T14:10:17.507901Z",
+      "unlockAt": "2026-12-07T18:00:00Z",
+      "expiresAt": "2027-03-05T14:10:17.507901Z",
+      "expect": {
+        "envelope": {
+          "to": "Babička",
+          "from": "Vnoučata",
+          "lang": "cs"
+        },
+        "message": "",
+        "files": [
+          {
+            "name": "pisnicka.wav",
+            "size": 16044,
+            "sha256": "d377c73f18eb09057d2484177f9af93721d14917d22c90e777e554dd77c39111"
+          }
+        ]
+      },
+      "openedBefore": null
+    },
+    {
+      "case": "opened",
+      "giftId": "ejZ9udLXzAXc",
+      "link": "/g/ejZ9udLXzAXc#wCVj2Z0QLy9OQStzdc544Q",
+      "deleteLink": "/g/ejZ9udLXzAXc/delete#wCVj2Z0QLy9OQStzdc544Q.zDuQ0Q0YS39AiKq3o48O6AWuQoGHlWArDK0ybREPqzg",
+      "password": null,
+      "proof": "nKtvojcVoDuaJCNGlChiWwFcjiijTZC0u4yaFmPMvN4",
+      "createdAt": "2026-12-05T14:10:17.507901Z",
+      "unlockAt": null,
+      "expiresAt": "2027-03-05T14:10:17.507901Z",
+      "expect": {
+        "envelope": {
+          "to": "Tomáš",
+          "from": "Eva",
+          "lang": "cs"
+        },
+        "message": "Už jednou rozbalený dárek.",
+        "files": [
+          {
+            "name": "fotka.png",
+            "size": 180,
+            "sha256": "a2f9227162eb8e5d9830aca63f921fd4509f36af4590742e444051c170c5e3d1"
+          }
+        ]
+      },
+      "openedBefore": {
+        "unwrapToken": "Oera78PvwKgZSAmstODKJqjlmDgUzRQyFOHhkkQkLW4",
+        "downloads": {
+          "0": 1
+        }
+      }
+    }
+  ]
+}
