@@ -63,5 +63,10 @@ jobs:
           pip install playwright
           python -m playwright install --with-deps chromium
           python e2e/smoke.py http://localhost:8000
+      - name: Old gifts still open, in Chromium
+        working-directory: server
+        run: |
+          uv run --with playwright python -m playwright install chromium
+          uv run --with playwright python ../e2e/compat.py
       - if: failure()
         run: cat server/server.log
