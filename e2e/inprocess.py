@@ -1,4 +1,4 @@
-"""The real Rozbal app in this process, with in-memory storage and a clock the script moves.
+"""The real Dárečky app in this process, with in-memory storage and a clock the script moves.
 
 The compatibility generator and test need both: they read or set exactly what the server stores,
 and they move time (unlock, expiry) without waiting.

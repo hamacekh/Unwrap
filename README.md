@@ -1,8 +1,8 @@
-# Rozbal
+# Dárečky
 
 Send a message and files as a gift link that can be unwrapped from a chosen time, for example on Christmas Eve. Everything is encrypted in the sender's browser; the server only ever stores ciphertext and deletes it after 90 days.
 
-Running at **https://jezisek.slouzi.cz**.
+Running at **https://darecky.slouzi.cz**.
 
 - No accounts, no ads, no trackers, no third-party requests.
 - Czech and English.

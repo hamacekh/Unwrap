@@ -1,4 +1,4 @@
-// /info: plain-language explanation of what Rozbal encrypts, and how to report abuse.
+// /info: plain-language explanation of what Dárečky encrypt, and how to report abuse.
 
 import { api } from '../api';
 import { h, icon, type IconName } from '../dom';
@@ -7,8 +7,8 @@ import { backLink, footer, header, mount, SOURCE_URL } from '../ui';
 
 const copy = {
   cs: {
-    title: 'Jak Rozbal chrání tvůj dárek',
-    lead: 'Rozbal používá koncové šifrování. Dárek se zamkne už u toho, kdo ho posílá, a odemknout ho jde jen na druhém konci, u obdarovaného. Nikdo mezi nimi do něj nevidí, ani náš server.',
+    title: 'Jak Dárečky chrání tvůj dárek',
+    lead: 'Dárečky používají koncové šifrování. Dárek se zamkne už u toho, kdo ho posílá, a odemknout ho jde jen na druhém konci, u obdarovaného. Nikdo mezi nimi do něj nevidí, ani náš server.',
     howTitle: 'Jak to funguje',
     how: 'Představ si zamčenou krabici. Dárce ji zamkne u sebe v prohlížeči a klíč vloží do odkazu, za znak #. Tahle část odkazu se k nám nikdy neposílá. Na serveru tak hlídáme jen zamčenou krabici a otevřít ji nemůžeme, ani kdybychom chtěli.',
     nodes: [
@@ -46,8 +46,8 @@ const copy = {
     abuseMissing: 'Kontakt pro hlášení zatím není nastavený.',
   },
   en: {
-    title: 'How Rozbal protects your gift',
-    lead: 'Rozbal uses end-to-end encryption. The gift is locked on the sender’s side and can be unlocked only at the other end, by the recipient. Nobody in between can look inside, not even our server.',
+    title: 'How Dárečky protects your gift',
+    lead: 'Dárečky uses end-to-end encryption. The gift is locked on the sender’s side and can be unlocked only at the other end, by the recipient. Nobody in between can look inside, not even our server.',
     howTitle: 'How it works',
     how: 'Picture a locked box. The sender locks it in their own browser and puts the key into the link, after the # sign. That part of the link is never sent to us. All we keep is the locked box, and we couldn’t open it even if we wanted to.',
     nodes: [

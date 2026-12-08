@@ -502,7 +502,7 @@ function doneView(): HTMLElement {
     qrCanvas.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
-      const a = h('a', { href: url, download: 'rozbal-qr.png' });
+      const a = h('a', { href: url, download: 'darecky-qr.png' });
       document.body.append(a);
       a.click();
       a.remove();

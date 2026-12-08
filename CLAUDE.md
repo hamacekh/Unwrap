@@ -1,6 +1,6 @@
-# Rozbal: notes for agents
+# Dárečky: notes for agents
 
-End-to-end encrypted gift links with a timed unwrap. Live at https://jezisek.slouzi.cz.
+End-to-end encrypted gift links with a timed unwrap. Live at https://darecky.slouzi.cz.
 `web/` is Vite + TypeScript (all crypto runs in the browser, `web/src/crypto.ts`), `server/` is
 FastAPI storing only ciphertext in a Railway bucket. README.md explains the design.
 
@@ -29,6 +29,10 @@ stored objects plus their links, passwords and expected contents). Rules, in ful
   format: `cd web && npx vite build && cd ../server && uv run --with playwright python
   ../e2e/compat_generate.py`, and commit the new `compat/<today>/` with the change.
 - **A failing compat test means old gifts would break.** Fix the code, never the fixture.
+- **Internal names stay `rozbal`** (the project's first name): the key-derivation and AAD labels
+  `rozbal/v1/…`, the IndexedDB database `rozbal`, the `rozbal.lang` setting and the Python package.
+  The labels are stored format and the others are browser memory; only user-facing text says
+  Dárečky.
 - Not covered by the sets: what browsers remember in IndexedDB (`web/src/store.ts`). Changes there
   must still read records written by earlier versions.
 
@@ -44,6 +48,6 @@ stored objects plus their links, passwords and expected contents). Rules, in ful
   Limits that must survive restarts or app sleeping live in the bucket.
 - **UI copy is Czech and English**, in `web/src/i18n.ts` or the page's own `copy`. Czech names
   can't be declined, so names appear as labels ("Pro: Jana", "Dárek od" + name).
-- **UI changes start in the Design canvas** ("Rozbal – unwrap page",
+- **UI changes start in the Design canvas** ("Dárečky – design",
   https://claude.ai/artifact/4tZk7WnK2NSUhCixajtiGw) and the code follows it; keep the two in sync.
 - **Git:** work on a branch and open a PR; the owner merges. Railway deploys `main` automatically.
