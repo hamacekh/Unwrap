@@ -1,4 +1,4 @@
-// Thin client for the Rozbal API. Every blob it sends or receives is already encrypted.
+// Thin client for the Dárečky API. Every blob it sends or receives is already encrypted.
 
 import { type Bytes } from './crypto';
 

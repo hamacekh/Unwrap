@@ -1,4 +1,4 @@
-// /: what Rozbal is, in three pictures. The form lives at /zabalit; /info explains the encryption.
+// /: what Dárečky is, in three pictures. The form lives at /zabalit; /info explains the encryption.
 
 import { h, icon, type IconName } from '../dom';
 import { createGift } from '../gift';

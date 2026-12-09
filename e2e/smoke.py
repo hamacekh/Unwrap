@@ -1,4 +1,4 @@
-"""End-to-end smoke test against a running Rozbal server.
+"""End-to-end smoke test against a running Dárečky server.
 
     python e2e/smoke.py http://localhost:8000
 
@@ -175,7 +175,7 @@ def main() -> None:
 
         # Info page and delete.
         f.goto(BASE + "/info")
-        expect(f.get_by_role("heading", name="Jak Rozbal chrání tvůj dárek")).to_be_visible()
+        expect(f.get_by_role("heading", name="Jak Dárečky chrání tvůj dárek")).to_be_visible()
         shot(f, "info")
         s.goto(delete_link)
         expect(s.get_by_role("heading", name="Smazat dárek")).to_be_visible(timeout=20000)

@@ -233,7 +233,7 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
             task.cancel()
 
     app = FastAPI(
-        title="Rozbal",
+        title="Dárečky",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,

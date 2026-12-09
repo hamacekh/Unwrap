@@ -9,6 +9,7 @@ describe('search engines', () => {
     const page = html('index');
     expect(page).not.toMatch(/name="robots"/);
     expect(page).toMatch(/<meta name="description" content="[^"]{50,}"/);
+    expect(page).toContain('<link rel="canonical" href="https://darecky.slouzi.cz/" />');
   });
 
   it.each(['create', 'open', 'delete', 'info'])('keep %s.html out of results', (name) => {

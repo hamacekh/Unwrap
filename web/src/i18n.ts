@@ -12,7 +12,7 @@ function fmt(text: string, vars: Record<string, string | number>): string {
 }
 
 const cs = {
-  brand: 'Rozbal',
+  brand: 'Dárečky',
   switchLang: 'EN',
   switchLangLabel: 'Switch to English',
   footerEncrypted: 'Šifrováno ve tvém prohlížeči',
@@ -140,7 +140,7 @@ const cs = {
 export type Strings = typeof cs;
 
 const en: Strings = {
-  brand: 'Rozbal',
+  brand: 'Dárečky',
   switchLang: 'CS',
   switchLangLabel: 'Přepnout do češtiny',
   footerEncrypted: 'Encrypted in your browser',
