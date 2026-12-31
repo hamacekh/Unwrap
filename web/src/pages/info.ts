@@ -3,6 +3,7 @@
 import { api } from '../api';
 import { h, icon, type IconName } from '../dom';
 import { lang, preferredLang, setLang } from '../i18n';
+import { store } from '../store';
 import { backLink, footer, header, mount, SOURCE_URL } from '../ui';
 
 const copy = {
@@ -30,6 +31,43 @@ const copy = {
       'Jestli je zamčený heslem',
       'Kolikrát a kdy byl rozbalen',
       'Tvoji IP adresu, jen na chvíli kvůli ochraně před zneužitím. Aplikace ji neukládá; hosting Railway ji krátce drží ve svých provozních záznamech.',
+    ],
+    browserTitle: 'Co si pamatuje tvůj prohlížeč',
+    browserLead:
+      'Cookies nepoužíváme a nikoho nesledujeme. Všechno, co se tu ukládá, prohlížeč zapomene se zavřením panelu. Dárek si pamatuje déle, jen když to zaškrtneš. Proto tu není žádná lišta se souhlasem.',
+    browser: [
+      'Přístupový kód dárku, který rozbalíš, aby se obnovení stránky nezapočítalo jako další rozbalení. Jen do zavření panelu.',
+      'Jazyk, když ho přepneš tlačítkem. Jen do zavření panelu.',
+      'Dárek, u kterého zaškrtneš „Zapamatovat si dárek“: jeho adresu, klíč a přístupový kód. Když ho posíláš ty, i odkaz na něj a odkaz pro smazání. Dokud dárek nevyprší, nejvýš 90 dní.',
+    ],
+    browserEnd:
+      'Záznam o vypršeném dárku smažeme, jakmile v tomhle prohlížeči znovu otevřeš Dárečky. Smazat všechny můžeš i hned. Rozbalené dárky se pak při dalším otevření započítají znovu a ke svým se dostaneš jen přes odkazy, které máš uložené jinde.',
+    forget: 'Zapomenout všechny dárky',
+    forgotten: 'Prohlížeč si už žádné dárky nepamatuje.',
+    forgetFailed: 'Nepovedlo se to. Smaž data stránky v nastavení prohlížeče.',
+    privacyTitle: 'Osobní údaje',
+    controller: 'Správce',
+    privacy: [
+      [
+        'IP adresa a typ prohlížeče',
+        'Potřebujeme je k provozu a k ochraně před zneužitím, což je náš oprávněný zájem (čl. 6 odst. 1 písm. f) GDPR). Aplikace drží IP adresu jen v paměti, asi den. Záznamy hostingu se mažou po 7 dnech.',
+      ],
+      [
+        'Zašifrovaný dárek a údaje o něm',
+        'Bez nich by služba, o kterou žádáš, nefungovala (čl. 6 odst. 1 písm. b) GDPR). Dárek je dostupný nejvýš 90 dní, potom ho smažeme. Smazat ho můžeš i dřív.',
+      ],
+      [
+        'Komu je předáváme',
+        'Jen hostingu Railway, který je pro nás zpracovává. Server i úložiště jsou v Nizozemsku. Část údajů Railway zpracovává v USA. Je přihlášený k rámci EU–USA pro ochranu osobních údajů (Data Privacy Framework).',
+      ],
+      [
+        'Tvoje práva',
+        'Můžeš chtít přístup ke svým údajům, jejich opravu, výmaz, omezení nebo přenesení a můžeš vznést námitku. Napiš na kontakt výše. Stížnost můžeš podat u Úřadu pro ochranu osobních údajů (uoou.gov.cz).',
+      ],
+      [
+        'Dobré vědět',
+        'Údaje nám dávat nemusíš, bez IP adresy se ale stránka nenačte. O nikom nerozhodujeme automaticky.',
+      ],
     ],
     careTitle: 'Na co si dát pozor',
     care: [
@@ -70,6 +108,43 @@ const copy = {
       'How often and when it was unwrapped',
       'Your IP address, briefly, to prevent abuse. The app doesn’t store it; the Railway hosting keeps it briefly in its operational logs.',
     ],
+    browserTitle: 'What your browser remembers',
+    browserLead:
+      'We use no cookies and track nobody. Your browser forgets everything stored here when you close the tab. It remembers a gift for longer only if you tick the box. That’s why there is no consent banner here.',
+    browser: [
+      'The access code of a gift you unwrap, so that reloading the page doesn’t count as another unwrap. Only until you close the tab.',
+      'The language, if you switch it with the button. Only until you close the tab.',
+      'A gift for which you tick “Remember this gift”: its address, key and access code. If you are the sender, also its link and delete link. Until the gift expires, 90 days at most.',
+    ],
+    browserEnd:
+      'We delete the record of an expired gift as soon as you open Dárečky in this browser again. You can also delete them all now. Gifts you unwrapped will then count again the next time you open them, and you can get to your own only with links you saved elsewhere.',
+    forget: 'Forget all gifts',
+    forgotten: 'Your browser no longer remembers any gifts.',
+    forgetFailed: 'That didn’t work. Clear this site’s data in your browser settings.',
+    privacyTitle: 'Personal data',
+    controller: 'Controller',
+    privacy: [
+      [
+        'IP address and browser type',
+        'We need them to run the service and prevent abuse, which is our legitimate interest (Art. 6(1)(f) GDPR). The app keeps the IP address only in memory, for about a day. Hosting logs are deleted after 7 days.',
+      ],
+      [
+        'The encrypted gift and its details',
+        'Without them the service you ask for wouldn’t work (Art. 6(1)(b) GDPR). A gift is available for 90 days at most, then we delete it. You can delete it sooner.',
+      ],
+      [
+        'Who gets them',
+        'Only the Railway hosting, which processes them for us. The server and storage are in the Netherlands. Railway processes some data in the USA. It is certified under the EU–US Data Privacy Framework.',
+      ],
+      [
+        'Your rights',
+        'You can ask for access to your data, for its correction, erasure, restriction or transfer, and you can object. Write to the contact above. You can complain to the Czech data protection authority (uoou.gov.cz).',
+      ],
+      [
+        'Good to know',
+        'You don’t have to give us any data, but the page can’t load without an IP address. We make no automated decisions about anyone.',
+      ],
+    ],
     careTitle: 'Good to know',
     care: [
       'Anyone with the whole link and the password can open the gift. Send it only to the person it’s for.',
@@ -87,6 +162,8 @@ const copy = {
 };
 
 let contact = '';
+let controllerName = '';
+let forgetState: 'idle' | 'done' | 'failed' = 'idle';
 
 /** You → server → recipient carry only locked data; the key takes the dashed route in the link. */
 function keyFlow(c: (typeof copy)['cs']): HTMLElement {
@@ -134,6 +211,26 @@ function render(): HTMLElement {
     h('section', { class: 'card' }, h('h2', {}, c.seenTitle), h('p', { class: 'small' }, c.seenLead), list(c.seen, 'eye', false)),
     h(
       'section',
+      { class: 'card', id: 'soukromi' },
+      h('h2', {}, c.browserTitle),
+      h('p', { class: 'small' }, c.browserLead),
+      list(c.browser, 'eye', false),
+      h('p', { class: 'small' }, c.browserEnd),
+      forgetState === 'done'
+        ? h('p', { class: 'small', role: 'status' }, c.forgotten)
+        : h('button', { type: 'button', class: 'btn-outline', onclick: () => void forget() }, c.forget),
+      forgetState === 'failed' ? h('p', { class: 'error-text', role: 'alert' }, c.forgetFailed) : null,
+    ),
+    h(
+      'section',
+      { class: 'card' },
+      h('h2', {}, c.privacyTitle),
+      [[c.controller, [controllerName, contact].filter(Boolean).join(', ')], ...c.privacy]
+        .filter(([, text]) => text)
+        .map(([term, text]) => h('p', { class: 'small' }, h('b', {}, `${term}: `), text)),
+    ),
+    h(
+      'section',
       { class: 'field' },
       h('h2', { class: 'display' }, c.careTitle),
       h(
@@ -156,13 +253,19 @@ function render(): HTMLElement {
   );
 }
 
+async function forget(): Promise<void> {
+  forgetState = (await store.forgetAll()) ? 'done' : 'failed';
+  redraw();
+}
+
 setLang(preferredLang(), false);
 const redraw = mount(render);
 api
   .config()
   .then((config) => {
     contact = config.abuseContact;
+    controllerName = config.controllerName;
     redraw();
-    if (location.hash === '#zneuziti') document.getElementById('zneuziti')?.scrollIntoView();
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   })
   .catch(() => undefined);

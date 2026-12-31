@@ -522,6 +522,7 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
     async def public_config() -> dict[str, Any]:
         return {
             "abuseContact": settings.abuse_contact,
+            "controllerName": settings.controller_name,
             "maxFiles": settings.max_files,
             "maxTotalBytes": settings.max_total_bytes,
             "maxUnlockDays": settings.max_unlock_days,

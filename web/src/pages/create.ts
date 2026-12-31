@@ -16,7 +16,7 @@ import { copyText, h, icon, sleep } from '../dom';
 import { createGift } from '../gift';
 import { formatBytes, formatDay, formatMoment, preferredLang, setLang, t, type Lang } from '../i18n';
 import { store } from '../store';
-import { footer, header, mount } from '../ui';
+import { footer, header, mount, rememberBox } from '../ui';
 
 const MAX_MESSAGE = 5000;
 const MAX_NAME = 40;
@@ -33,6 +33,7 @@ interface Form {
   password: string;
   hint: string;
   recipientLang: Lang;
+  remember: boolean;
 }
 
 interface Result {
@@ -51,7 +52,7 @@ type Step =
   | { kind: 'done' }
   | { kind: 'preview' };
 
-let config: PublicConfig = { abuseContact: '', maxFiles: 5, maxTotalBytes: 25 * 1024 * 1024, maxUnlockDays: 60, giftTtlDays: 90, maxUnwraps: 10 };
+let config: PublicConfig = { abuseContact: '', controllerName: '', maxFiles: 5, maxTotalBytes: 25 * 1024 * 1024, maxUnlockDays: 60, giftTtlDays: 90, maxUnwraps: 10 };
 let step: Step = { kind: 'form' };
 let result: Result | null = null;
 
@@ -66,6 +67,7 @@ const form: Form = {
   password: '',
   hint: '',
   recipientLang: preferredLang(),
+  remember: false,
 };
 
 function go(next: Step): void {
@@ -179,16 +181,19 @@ async function submit(): Promise<void> {
   const secretText = toBase64Url(secret);
   const giftLink = `${location.origin}/g/${created.giftId}#${secretText}`;
   const deleteLink = `${location.origin}/g/${created.giftId}/delete#${secretText}.${created.deleteToken}`;
-  await store.put({
-    giftId: created.giftId,
-    role: 'owner',
-    deleteToken: created.deleteToken,
-    contentKey: keys.contentKey,
-    giftLink,
-    deleteLink,
-    hasPassword: Boolean(password),
-    createdAt: new Date().toISOString(),
-  });
+  if (form.remember) {
+    await store.put({
+      giftId: created.giftId,
+      role: 'owner',
+      deleteToken: created.deleteToken,
+      contentKey: keys.contentKey,
+      giftLink,
+      deleteLink,
+      hasPassword: Boolean(password),
+      createdAt: new Date().toISOString(),
+      expiresAt: created.expiresAt,
+    });
+  }
   result = {
     created,
     giftLink,
@@ -424,6 +429,9 @@ function formView(): HTMLElement {
       ),
       langBox,
       error ? h('p', { class: 'error-text', role: 'alert' }, error) : null,
+      rememberBox(form.remember, t('rememberOwn'), (checked) => {
+        form.remember = checked;
+      }),
       h('button', { type: 'submit', class: 'btn' }, t('wrap')),
     ),
     footer(),

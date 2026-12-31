@@ -232,6 +232,13 @@ def test_cleanup_keeps_live_gifts(h: Harness) -> None:
     assert h.storage.scan("gifts/")
 
 
+def test_config_names_the_controller(make: Any) -> None:
+    h = make(controller_name="Jana Nováková", abuse_contact="kontakt@example.cz")
+    config = h.client.get("/api/config").json()
+    assert config["controllerName"] == "Jana Nováková"
+    assert config["abuseContact"] == "kontakt@example.cz"
+
+
 # ------------------------------------------------------------------ abuse limits
 
 

@@ -5,6 +5,7 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import { h, icon } from './dom';
 import { lang, setLang, t, type Lang } from './i18n';
+import { store } from './store';
 
 export const SOURCE_URL = 'https://github.com/hamacekh/Unwrap';
 
@@ -38,6 +39,7 @@ export function header(
 export function footer(options: { info?: boolean; source?: boolean } = {}): HTMLElement {
   const links = [
     options.info === false ? null : h('a', { href: '/info' }, t('footerInfo')),
+    h('a', { href: '/info#soukromi' }, t('footerPrivacy')),
     h('a', { href: '/info#zneuziti' }, t('footerAbuse')),
     options.source ? h('a', { href: SOURCE_URL, rel: 'noopener noreferrer' }, t('footerSource')) : null,
   ];
@@ -46,6 +48,19 @@ export function footer(options: { info?: boolean; source?: boolean } = {}): HTML
     { class: 'footer' },
     h('span', { class: 'lockline' }, icon('lock', 14), t('footerEncrypted')),
     h('nav', { 'aria-label': t('footerInfo') }, links),
+  );
+}
+
+/** Off by default: ticking it is the consent to remember a gift for longer than this tab. */
+export function rememberBox(checked: boolean, help: string, onChange: (checked: boolean) => void): HTMLElement {
+  const input = h('input', { type: 'checkbox', id: 'remember', 'aria-describedby': 'remember-help' });
+  input.checked = checked;
+  input.addEventListener('change', () => onChange(input.checked));
+  return h(
+    'div',
+    { class: 'check' },
+    input,
+    h('div', {}, h('label', { for: 'remember' }, t('remember')), h('p', { class: 'small muted', id: 'remember-help' }, help)),
   );
 }
 
@@ -62,5 +77,6 @@ export function mount(render: () => HTMLElement, title: () => string = () => t('
     document.title = title();
   };
   draw();
+  void store.removeExpired();
   return draw;
 }

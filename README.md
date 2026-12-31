@@ -7,7 +7,7 @@ Running at **https://darecky.slouzi.cz**.
 - No accounts, no ads, no trackers, no third-party requests.
 - Czech and English.
 - Up to 5 files (25 MB in total) and a message per gift. Images, PDFs and audio are previewed in the page.
-- A gift can be unwrapped in at most 10 browsers. Reopening it in a browser that already unwrapped it is free and goes straight to the open gift.
+- A gift can be unwrapped at most 10 times. Reloading it in the same tab is free, and so is reopening it later in a browser where the recipient ticked “Remember this gift”.
 
 ## How the encryption works
 
@@ -28,6 +28,8 @@ unwrapProof = HKDF-SHA256(linkSecret || pwKey, salt, "rozbal/v1/unwrap-proof")
 **What the server sees:** gift ID, blob sizes, file count, unlock time, expiry, whether a password is set, the salt, hashes of the proof and tokens, unwrap times and download counts per token, and client IPs for rate limiting (in memory only). For the operator's overview it also keeps daily totals (gifts created, unwraps, downloads, deletions), with no IDs or IPs in them.
 
 The app writes no access log and keeps no IPs. The hosting platform's edge (Railway) keeps its own HTTP logs, including request paths (which contain gift IDs, never keys) and client IPs, for its retention period.
+
+**What the browser stores, and why there is no consent banner:** no cookies, nothing for tracking or statistics, and nothing at all for someone who only looks around. Until the tab closes, `sessionStorage` holds the language (if switched) and the unwrap token of a gift opened in that tab, so a reload doesn't count again; with a password, the page asks for it again, because the key is never stored there. Only if the user ticks “Remember this gift in this browser”, which is off by default, one record goes to IndexedDB (`web/src/store.ts`) and is removed once the gift has expired. `/info#soukromi` describes all of it, with a button that deletes it.
 
 **Threat model, honestly:** this is a web app, so you trust the server to deliver the published JavaScript. Whoever controls a deployment could ship code that leaks keys. The code is public so that it can be checked. The unlock time is enforced by the server, not by cryptography.
 
@@ -67,7 +69,7 @@ including what to do when the stored format changes.
 
 1. Create a project with a **Bucket** and a service from this repository. Railway builds the `Dockerfile` in the root.
 2. On the service, add the bucket's variables as references: `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `REGION`, `ENDPOINT`.
-3. Set `ADMIN_TOKEN` (for takedowns) and `ABUSE_CONTACT` (an e-mail address shown on the info page).
+3. Set `ADMIN_TOKEN` (for takedowns), `ABUSE_CONTACT` (an e-mail address shown on the info page) and `CONTROLLER_NAME` (who runs the service, shown there as the data controller).
 4. Set the health check path to `/healthz`, keep **one replica**, and generate a domain or add your own.
 5. Optionally turn on **Serverless** (app sleeping), so the service stops when nobody uses it.
 

@@ -28,6 +28,7 @@ export interface Unwrapped {
 
 export interface PublicConfig {
   abuseContact: string;
+  controllerName: string;
   maxFiles: number;
   maxTotalBytes: number;
   maxUnlockDays: number;

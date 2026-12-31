@@ -98,6 +98,7 @@ def create(page: Page, base: str, case: dict[str, Any]) -> tuple[str, str]:
         page.locator("#gift-hint").fill(case["hint"])
     if case["lang"] == "en":
         page.get_by_role("radio", name="English").click()
+    page.get_by_label("Zapamatovat si dárek").check()  # the delete link is read from the record below
     page.get_by_role("button", name="Zabalit dárek").click()
     expect(page.get_by_role("heading", name="Dárek je zabalený")).to_be_visible(timeout=20000)
     link = page.locator(".mono").inner_text().removeprefix(base)

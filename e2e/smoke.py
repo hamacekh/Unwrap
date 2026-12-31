@@ -3,8 +3,10 @@
     python e2e/smoke.py http://localhost:8000
 
 Drives real Chrome through: create (files + message + password) → owner view → recipient: wrong
-password, right password, unwrap, previews → reopen without counting → second browser counts →
-locked gift shows a countdown → delete. Fails on any console error (CSP violations included).
+password, right password, unwrap, previews → reload without counting → new tab forgot it → second
+browser ticks "remember", counts once and reopens freely → locked gift shows a countdown → delete.
+Also checks that nothing is stored without an action or a tick. Fails on any console error (CSP
+violations included).
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
 FIXTURES = Path(__file__).parent / "fixtures"
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 errors: list[str] = []
+REMEMBER = "Zapamatovat si dárek v tomhle prohlížeči"
+STORED = "async () => [localStorage.length, sessionStorage.length, (await indexedDB.databases()).length]"
 
 
 def watch(page: Page, label: str) -> Page:
@@ -61,6 +65,8 @@ def create_gift(page: Page, *, password: str | None, unlock_tomorrow: bool = Fal
     if password:
         page.locator("#gift-password").fill(password)
         page.locator("#gift-hint").fill("Kde jsme se potkali")
+    expect(page.get_by_label(REMEMBER)).not_to_be_checked()
+    page.get_by_label(REMEMBER).check()
     page.get_by_role("button", name="Zabalit dárek").click()
     expect(page.get_by_role("heading", name="Dárek je zabalený")).to_be_visible(timeout=20000)
     link = page.locator(".mono").inner_text()
@@ -113,6 +119,16 @@ def main() -> None:
         # PW_CHANNEL=chrome uses an installed Chrome; CI uses Playwright's bundled Chromium.
         browser = p.chromium.launch(channel=os.environ.get("PW_CHANNEL") or None, headless=True)
 
+        # Someone who only looks around leaves with nothing stored: that is why there's no consent banner.
+        visitor = context(browser)
+        v = watch(visitor.new_page(), "visitor")
+        for path in ("/", "/zabalit", "/info", "/g/AAAAAAAAAAAA#AAAAAAAAAAAAAAAAAAAAAA"):
+            v.goto(BASE + path)
+            v.wait_for_load_state("networkidle")
+            assert v.evaluate(STORED) == [0, 0, 0], f"{path} stored something in the browser"
+        assert visitor.cookies() == [], "the site set a cookie"
+        visitor.close()
+
         sender = context(browser)
         s = watch(sender.new_page(), "sender")
         link, delete_link = create_gift(s, password="vánoce")
@@ -141,21 +157,37 @@ def main() -> None:
         r.get_by_role("button", name="Rozbalit").click()
         check_revealed(r)
 
-        # Reopen in the same browser: straight to the open gift, no new count.
+        # Not ticked, so only this tab remembers it: a reload asks for the password, but doesn't count.
+        assert r.evaluate(STORED) == [0, 1, 0], "an unticked gift must leave only the tab's token"
         r.reload()
+        expect(r.get_by_role("heading", name="Dárek je zamčený heslem")).to_be_visible(timeout=20000)
+        r.get_by_label("Heslo").fill("špatně")
+        r.get_by_role("button", name="Rozbalit").click()
+        expect(r.get_by_text("Tohle heslo nesedí.")).to_be_visible(timeout=15000)
+        r.get_by_label("Heslo").fill("vánoce")
+        r.get_by_role("button", name="Rozbalit").click()
         expect(r.get_by_role("heading", name="Jenda")).to_be_visible(timeout=20000)
-        assert r.locator(".gift-stage").count() == 0
         s.reload()
         expect(s.get_by_text("Rozbaleno 1× z 10")).to_be_visible(timeout=20000)
+        again = watch(recipient.new_page(), "recipient, new tab")
+        again.goto(link)
+        expect(again.get_by_role("heading", name="Je čas rozbalit dárek")).to_be_visible(timeout=20000)
 
-        # A second browser counts as a second unwrap.
+        # A second browser counts as a second unwrap. Ticked, so it reopens straight to the open gift.
         other = context(browser)
         o = watch(other.new_page(), "other")
         o.goto(link)
+        expect(o.get_by_label(REMEMBER)).not_to_be_checked(timeout=20000)
+        o.get_by_label(REMEMBER).check()
         o.get_by_role("button", name="Rozbalit").click()
         o.get_by_label("Heslo").fill("vánoce")
         o.get_by_role("button", name="Rozbalit").click()
         expect(o.get_by_role("heading", name="Jenda")).to_be_visible(timeout=20000)
+        o.close()
+        o = watch(other.new_page(), "other, new tab")
+        o.goto(link)
+        expect(o.get_by_role("heading", name="Jenda")).to_be_visible(timeout=20000)
+        assert o.locator(".gift-stage").count() == 0
         s.reload()
         expect(s.get_by_text("Rozbaleno 2× z 10")).to_be_visible(timeout=20000)
 
@@ -179,6 +211,7 @@ def main() -> None:
         shot(f, "info")
         s.goto(delete_link)
         expect(s.get_by_role("heading", name="Smazat dárek")).to_be_visible(timeout=20000)
+        expect(s.get_by_text("Rozbaleno 2× z 10")).to_be_visible()
         s.get_by_role("button", name="Smazat dárek").click()
         expect(s.get_by_role("heading", name="Dárek je smazaný.")).to_be_visible(timeout=20000)
         r.goto("about:blank")

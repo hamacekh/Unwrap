@@ -327,6 +327,49 @@ h2.display {
   margin-top: 1px;
 }
 
+.check {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  text-align: left;
+}
+.check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  appearance: none;
+  border-radius: 7px;
+  border: 1px solid var(--line-3);
+  background: var(--bg-deep);
+}
+.check input:checked {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+.check input:checked::after {
+  content: '';
+  width: 6px;
+  height: 11px;
+  margin-bottom: 3px;
+  border: solid var(--gold-ink);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+.form-stack .check {
+  margin: 10px 0 6px;
+}
+.check label {
+  display: block;
+  padding-bottom: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
 .paper {
   width: 100%;
   padding: 22px 20px;
@@ -732,9 +775,12 @@ dl.facts dd {
 }
 .footer nav {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 24px;
 }
 .footer nav a {
+  white-space: nowrap;
   min-height: 44px;
   display: flex;
   align-items: center;

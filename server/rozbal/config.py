@@ -15,6 +15,7 @@ class Settings:
     public_url: str = ""
     admin_token: str = ""
     abuse_contact: str = ""
+    controller_name: str = ""
     static_dir: str = ""
     trust_proxy: bool = False
 

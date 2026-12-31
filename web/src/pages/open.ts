@@ -25,8 +25,8 @@ import {
   type Lang,
 } from '../i18n';
 import { fileCard, type GiftFile } from '../preview';
-import { store, type OwnerRecord } from '../store';
-import { footer, header, mount } from '../ui';
+import { store, tabTokens, type OwnerRecord } from '../store';
+import { footer, header, mount, rememberBox } from '../ui';
 import { linkify } from '../linkify';
 
 interface Envelope {
@@ -69,6 +69,7 @@ let info: GiftInfo | null = null;
 let envelope: Envelope = {};
 let content: Content | null = null;
 let owner: OwnerRecord | null = null;
+let remember = false;
 let serverOffset = 0;
 let countdownTimer: number | undefined;
 let unwrapDone: Promise<void> | null = null;
@@ -133,11 +134,33 @@ async function loadContent(token: string, key: CryptoKey): Promise<Content> {
   return { manifest, files, failed };
 }
 
+/** Opens a gift this tab has already unwrapped. False if the server doesn't know the token any more. */
+async function reopen(token: string, key: CryptoKey): Promise<boolean> {
+  try {
+    content = await loadContent(token, key);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    tabTokens.remove(giftId);
+    return false;
+  }
+  go({ kind: 'revealed', fresh: false });
+  return true;
+}
+
 // ------------------------------------------------------------------ actions
 
 async function startUnwrap(password?: string): Promise<void> {
   if (!info) return;
   const keys = await deriveKeys(secret, fromBase64Url(info.salt), password);
+  const kept = tabTokens.get(giftId);
+  if (kept) {
+    try {
+      if (await reopen(kept, keys.contentKey)) return;
+    } catch (error) {
+      if (error instanceof DecryptError) return go(info.hasPassword ? { kind: 'password', wrong: true } : { kind: 'broken' });
+      throw error;
+    }
+  }
   let token: string;
   try {
     token = (await api.unwrap(giftId, toBase64Url(keys.unwrapProof))).unwrapToken;
@@ -155,13 +178,17 @@ async function startUnwrap(password?: string): Promise<void> {
     }
     throw error;
   }
-  await store.put({
-    giftId,
-    role: 'recipient',
-    token,
-    contentKey: keys.contentKey,
-    unwrappedAt: new Date().toISOString(),
-  });
+  tabTokens.put(giftId, token);
+  if (remember) {
+    await store.put({
+      giftId,
+      role: 'recipient',
+      token,
+      contentKey: keys.contentKey,
+      unwrappedAt: new Date().toISOString(),
+      expiresAt: info.expiresAt,
+    });
+  }
   // Load while the animation plays; reveal when both are done.
   const loading = loadContent(token, keys.contentKey);
   go({ kind: 'unwrapping' });
@@ -245,6 +272,9 @@ function readyView(): HTMLElement {
     giftFor('wrapped', 290).element,
     h('h1', {}, t('readyTitle')),
     info.unwrapsUsed >= NEAR_LIMIT_FROM && left > 0 ? h('div', { class: 'note', role: 'note' }, icon('alert', 20), h('span', {}, nearLimit(left))) : null,
+    rememberBox(remember, t('rememberOpened'), (checked) => {
+      remember = checked;
+    }),
     button,
     error ? h('p', { class: 'error-text', role: 'alert' }, error) : null,
     footer(),
@@ -452,14 +482,17 @@ async function start(): Promise<void> {
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 410)) {
       if (record) await store.remove(giftId);
+      tabTokens.remove(giftId);
       return go({ kind: 'gone' });
     }
     return go({ kind: 'ready', error: t('genericError') });
   }
   serverOffset = Date.parse(info.serverTime) - Date.now();
 
+  let contentKey: CryptoKey;
   try {
     const keys = await deriveKeys(secret, fromBase64Url(info.salt));
+    contentKey = keys.contentKey;
     envelope = await openJson<Envelope>(keys.envelopeKey, 'envelope', fromBase64Url(info.envelope));
   } catch {
     return go({ kind: 'broken' });
@@ -481,6 +514,17 @@ async function start(): Promise<void> {
     } catch (error) {
       if (error instanceof DecryptError) return go({ kind: 'broken' });
       await store.remove(giftId);
+    }
+  }
+
+  const kept = tabTokens.get(giftId);
+  if (kept) {
+    // With a password, the key can't be derived without asking for it again; the token still spares an unwrap.
+    if (info.hasPassword) return go({ kind: 'password' });
+    try {
+      if (await reopen(kept, contentKey)) return;
+    } catch (error) {
+      return go(error instanceof DecryptError ? { kind: 'broken' } : { kind: 'ready', error: t('genericError') });
     }
   }
 

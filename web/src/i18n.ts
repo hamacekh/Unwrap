@@ -17,6 +17,7 @@ const cs = {
   switchLangLabel: 'Switch to English',
   footerEncrypted: 'Šifrováno ve tvém prohlížeči',
   footerInfo: 'Více info',
+  footerPrivacy: 'Soukromí',
   footerAbuse: 'Nahlásit zneužití',
   footerSource: 'Zdrojový kód',
   back: 'Zpět',
@@ -26,6 +27,8 @@ const cs = {
   lockedHint: 'Až nastane čas, otevři tenhle odkaz znovu.',
   readyTitle: 'Je čas rozbalit dárek',
   unwrap: 'Rozbalit',
+  remember: 'Zapamatovat si dárek v tomhle prohlížeči',
+  rememberOpened: 'Dokud nevyprší, otevře se ti rovnou. Jinak si ho prohlížeč pamatuje jen do zavření panelu a další rozbalení se započítá.',
   passwordTitle: 'Dárek je zamčený heslem',
   password: 'Heslo',
   passwordWrong: 'Tohle heslo nesedí. Zkus to znovu, nic se tím nespotřebuje.',
@@ -101,6 +104,7 @@ const cs = {
   hintPlaceholder: 'Např. kde jsme se poprvé potkali',
   recipientLang: 'Jazyk pro obdarovaného',
   wrap: 'Zabalit dárek',
+  rememberOwn: 'Když si odkaz otevřeš, uvidíš, kolikrát byl dárek rozbalen, a tvoje otevření se nezapočítá. Platí, dokud dárek nevyprší.',
   needContent: 'Napiš vzkaz nebo přilož aspoň jeden soubor.',
   tooManyFiles: 'Přiložit jde nejvýš {n} souborů.',
   tooLarge: 'Soubory jsou dohromady větší než {max}.',
@@ -145,6 +149,7 @@ const en: Strings = {
   switchLangLabel: 'Přepnout do češtiny',
   footerEncrypted: 'Encrypted in your browser',
   footerInfo: 'More info',
+  footerPrivacy: 'Privacy',
   footerAbuse: 'Report abuse',
   footerSource: 'Source code',
   back: 'Back',
@@ -154,6 +159,8 @@ const en: Strings = {
   lockedHint: 'When the time comes, open this link again.',
   readyTitle: 'Time to unwrap your gift',
   unwrap: 'Unwrap',
+  remember: 'Remember this gift in this browser',
+  rememberOpened: 'Until it expires, it opens right away. Otherwise your browser remembers it only until you close the tab, and unwrapping it again counts.',
   passwordTitle: 'This gift is locked with a password',
   password: 'Password',
   passwordWrong: "That password doesn't match. Try again, it doesn't use anything up.",
@@ -230,6 +237,7 @@ const en: Strings = {
   hintPlaceholder: 'E.g. where we first met',
   recipientLang: "Recipient's language",
   wrap: 'Wrap the gift',
+  rememberOwn: 'When you open the link yourself, you see how often the gift was unwrapped, and it doesn’t count. Lasts until the gift expires.',
   needContent: 'Write a message or add at least one file.',
   tooManyFiles: 'You can add at most {n} files.',
   tooLarge: 'The files add up to more than {max}.',
@@ -275,7 +283,7 @@ export function setLang(lang: Lang, remember = true): void {
   document.documentElement.lang = lang;
   if (remember) {
     try {
-      localStorage.setItem(LANG_KEY, lang);
+      sessionStorage.setItem(LANG_KEY, lang);
     } catch {
       // Storage can be unavailable (private mode); the choice then lasts for this page only.
     }
@@ -288,7 +296,8 @@ export function lang(): Lang {
 
 export function preferredLang(): Lang {
   try {
-    const saved = localStorage.getItem(LANG_KEY);
+    localStorage.removeItem(LANG_KEY); // earlier versions kept the choice for good
+    const saved = sessionStorage.getItem(LANG_KEY);
     if (saved === 'cs' || saved === 'en') return saved;
   } catch {
     // ignore
