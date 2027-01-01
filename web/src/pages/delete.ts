@@ -80,6 +80,7 @@ function render(): HTMLElement {
         info
           ? h('dl', { class: 'facts' }, h('dt', {}, t('expires')), h('dd', {}, formatDay(info.expiresAt)))
           : null,
+        info ? h('p', { class: 'small' }, t('unwrappedCount', { u: info.unwrapsUsed, max: info.maxUnwraps })) : null,
         state.error ? h('p', { class: 'error-text', role: 'alert' }, state.error) : null,
         h(
           'button',

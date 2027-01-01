@@ -28,11 +28,13 @@ export interface Unwrapped {
 
 export interface PublicConfig {
   abuseContact: string;
+  controllerName: string;
   maxFiles: number;
   maxTotalBytes: number;
   maxUnlockDays: number;
   giftTtlDays: number;
   maxUnwraps: number;
+  serverTime: string;
 }
 
 export class ApiError extends Error {
@@ -44,6 +46,14 @@ export class ApiError extends Error {
     super(`${status} ${code}`);
     this.name = 'ApiError';
   }
+}
+
+/**
+ * The server itself says the gift is expired, deleted or never existed. Checks the code, not just the
+ * status: Railway's proxy answers 404 too when the service is down, and that must not delete anything.
+ */
+export function isGoneError(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'not_found' || error.code === 'expired');
 }
 
 /**

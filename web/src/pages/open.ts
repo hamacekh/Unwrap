@@ -1,6 +1,6 @@
 // The recipient's page: /g/<giftId>#<linkSecret>. Implements the open-page state machine from the spec.
 
-import { api, ApiError, type GiftInfo } from '../api';
+import { api, isGoneError, ApiError, type GiftInfo } from '../api';
 import {
   type Bytes,
   DecryptError,
@@ -25,8 +25,8 @@ import {
   type Lang,
 } from '../i18n';
 import { fileCard, type GiftFile } from '../preview';
-import { store, type OwnerRecord } from '../store';
-import { footer, header, mount } from '../ui';
+import { forgetCount, store, tabTokens, type OwnerRecord } from '../store';
+import { footer, header, mount, rememberBox, rememberFailedNote } from '../ui';
 import { linkify } from '../linkify';
 
 interface Envelope {
@@ -54,7 +54,7 @@ type View =
   | { kind: 'broken' }
   | { kind: 'limit'; max: number }
   | { kind: 'locked' }
-  | { kind: 'ready'; error?: string; busy?: boolean }
+  | { kind: 'ready'; error?: string; busy?: boolean; reload?: boolean }
   | { kind: 'password'; wrong?: boolean; error?: string; busy?: boolean }
   | { kind: 'unwrapping'; preview?: boolean }
   | { kind: 'revealed'; fresh: boolean }
@@ -69,6 +69,8 @@ let info: GiftInfo | null = null;
 let envelope: Envelope = {};
 let content: Content | null = null;
 let owner: OwnerRecord | null = null;
+let remember = false;
+let rememberFailed = false;
 let serverOffset = 0;
 let countdownTimer: number | undefined;
 let unwrapDone: Promise<void> | null = null;
@@ -133,11 +135,54 @@ async function loadContent(token: string, key: CryptoKey): Promise<Content> {
   return { manifest, files, failed };
 }
 
+/** Loads a gift this tab has already unwrapped. False if the server doesn't know the token any more. */
+async function loadAgain(token: string, key: CryptoKey): Promise<boolean> {
+  try {
+    content = await loadContent(token, key);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    tabTokens.remove(giftId);
+    return false;
+  }
+  return true;
+}
+
+/** Follows the checkbox as it is now: after a failed load, the recipient can change it and try again. */
+async function rememberOrForget(token: string, contentKey: CryptoKey, since: number): Promise<void> {
+  if (!info) return;
+  rememberFailed = false;
+  if (!remember) return store.forgetToken(giftId, token);
+  rememberFailed = !(await store.remember(
+    {
+      giftId,
+      role: 'recipient',
+      token,
+      contentKey,
+      unwrappedAt: new Date().toISOString(),
+      expiresAt: info.expiresAt,
+    },
+    since,
+  ));
+}
+
 // ------------------------------------------------------------------ actions
 
 async function startUnwrap(password?: string): Promise<void> {
   if (!info) return;
+  const since = forgetCount();
   const keys = await deriveKeys(secret, fromBase64Url(info.salt), password);
+  const kept = tabTokens.get(giftId);
+  if (kept) {
+    try {
+      if (await loadAgain(kept, keys.contentKey)) {
+        await rememberOrForget(kept, keys.contentKey, since);
+        return go({ kind: 'revealed', fresh: false });
+      }
+    } catch (error) {
+      if (error instanceof DecryptError) return go(info.hasPassword ? { kind: 'password', wrong: true } : { kind: 'broken' });
+      throw error;
+    }
+  }
   let token: string;
   try {
     token = (await api.unwrap(giftId, toBase64Url(keys.unwrapProof))).unwrapToken;
@@ -155,13 +200,8 @@ async function startUnwrap(password?: string): Promise<void> {
     }
     throw error;
   }
-  await store.put({
-    giftId,
-    role: 'recipient',
-    token,
-    contentKey: keys.contentKey,
-    unwrappedAt: new Date().toISOString(),
-  });
+  if (since === forgetCount()) tabTokens.put(giftId, token);
+  await rememberOrForget(token, keys.contentKey, since);
   // Load while the animation plays; reveal when both are done.
   const loading = loadContent(token, keys.contentKey);
   go({ kind: 'unwrapping' });
@@ -223,6 +263,7 @@ function readyView(): HTMLElement {
   const left = info.maxUnwraps - info.unwrapsUsed;
   const error = view.kind === 'ready' ? view.error : undefined;
   const busy = view.kind === 'ready' && view.busy;
+  const reload = view.kind === 'ready' && view.reload;
   const button = h(
     'button',
     {
@@ -231,6 +272,7 @@ function readyView(): HTMLElement {
       disabled: busy,
       onclick: () => {
         if (!info) return;
+        if (reload) return location.reload();
         if (info.hasPassword) return go({ kind: 'password' });
         go({ kind: 'ready', busy: true });
         startUnwrap().catch(() => go({ kind: 'ready', error: t('genericError') }));
@@ -245,6 +287,11 @@ function readyView(): HTMLElement {
     giftFor('wrapped', 290).element,
     h('h1', {}, t('readyTitle')),
     info.unwrapsUsed >= NEAR_LIMIT_FROM && left > 0 ? h('div', { class: 'note', role: 'note' }, icon('alert', 20), h('span', {}, nearLimit(left))) : null,
+    reload
+      ? null
+      : rememberBox(remember, t('rememberOpened'), (checked) => {
+          remember = checked;
+        }),
     button,
     error ? h('p', { class: 'error-text', role: 'alert' }, error) : null,
     footer(),
@@ -343,7 +390,13 @@ function revealedView(): HTMLElement {
       : h('h1', {}, t('aGiftForYou')),
     envelope.to ? h('p', { class: 'lead' }, t('forLine', { name: envelope.to })) : null,
   );
-  const main = h('div', { class: 'revealed-main' }, contentBlocks(content), expiryNote(content));
+  const main = h(
+    'div',
+    { class: 'revealed-main' },
+    rememberFailed ? rememberFailedNote(t('rememberOpenedFailed')) : null,
+    contentBlocks(content),
+    expiryNote(content),
+  );
   if (fresh) main.classList.add('fade-in');
   return h('main', { class: 'page wide' }, header(() => redraw()), h('div', { class: 'revealed-grid' }, side, main), footer());
 }
@@ -451,36 +504,50 @@ async function start(): Promise<void> {
     info = await api.gift(giftId);
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 410)) {
-      if (record) await store.remove(giftId);
+      if (isGoneError(error)) {
+        await store.remove(giftId);
+        tabTokens.remove(giftId);
+      }
       return go({ kind: 'gone' });
     }
     return go({ kind: 'ready', error: t('genericError') });
   }
   serverOffset = Date.parse(info.serverTime) - Date.now();
 
+  let contentKey: CryptoKey;
   try {
     const keys = await deriveKeys(secret, fromBase64Url(info.salt));
+    contentKey = keys.contentKey;
     envelope = await openJson<Envelope>(keys.envelopeKey, 'envelope', fromBase64Url(info.envelope));
   } catch {
     return go({ kind: 'broken' });
   }
   if (envelope.lang === 'cs' || envelope.lang === 'en') setLang(envelope.lang, false);
 
-  if (record?.role === 'owner') {
+  if (record) {
+    const token = record.role === 'owner' ? record.deleteToken : record.token;
     try {
-      content = await loadContent(record.deleteToken, record.contentKey);
+      content = await loadContent(token, record.contentKey);
+      if (record.role === 'recipient') return go({ kind: 'revealed', fresh: false });
       owner = record;
       return go({ kind: 'owner' });
-    } catch {
-      await store.remove(giftId);
-    }
-  } else if (record?.role === 'recipient') {
-    try {
-      content = await loadContent(record.token, record.contentKey);
-      return go({ kind: 'revealed', fresh: false });
     } catch (error) {
       if (error instanceof DecryptError) return go({ kind: 'broken' });
-      await store.remove(giftId);
+      // Only a token the server doesn't know makes the record useless. Anything else can pass, so the
+      // button then loads the page again instead of using up an unwrap.
+      if (!(error instanceof ApiError) || error.status !== 401) return go({ kind: 'ready', error: t('genericError'), reload: true });
+      await store.forgetToken(giftId, token);
+    }
+  }
+
+  const kept = tabTokens.get(giftId);
+  if (kept) {
+    // With a password, the key can't be derived without asking for it again; the token still spares an unwrap.
+    if (info.hasPassword) return go({ kind: 'password' });
+    try {
+      if (await loadAgain(kept, contentKey)) return go({ kind: 'revealed', fresh: false });
+    } catch (error) {
+      return go(error instanceof DecryptError ? { kind: 'broken' } : { kind: 'ready', error: t('genericError') });
     }
   }
 

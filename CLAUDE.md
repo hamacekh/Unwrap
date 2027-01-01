@@ -44,6 +44,14 @@ stored objects plus their links, passwords and expected contents). Rules, in ful
 - **The server never sees plaintext or keys.** Anything new it stores or logs must not reveal gift
   contents, and it keeps no IPs or gift IDs beyond what README's "What the server sees" lists.
   Uvicorn's access log stays off.
+- **No consent banner, so nothing optional in the browser.** Store something only when a feature the
+  user just asked for needs it, and only until the tab closes (`sessionStorage`). Anything longer
+  needs a checkbox that is empty by default, and ends when the gift expires. Describe it on
+  `/info#soukromi`. No cookies, analytics or third-party requests. `e2e/smoke.py` checks that a
+  visitor who only looks around leaves with nothing stored.
+- **Forgetting a remembered gift** goes by the server's time or its word that the gift is gone, never
+  by the device clock or a failed request (`web/src/expiry.ts`). Another tab may be writing at the same
+  time: change records through `store.update`, `remember` or `forgetToken`.
 - **One Uvicorn worker** on purpose: rate limits and the per-gift unwrap lock live in the process.
   Limits that must survive restarts or app sleeping live in the bucket.
 - **UI copy is Czech and English**, in `web/src/i18n.ts` or the page's own `copy`. Czech names

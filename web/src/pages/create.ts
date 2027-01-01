@@ -15,8 +15,8 @@ import {
 import { copyText, h, icon, sleep } from '../dom';
 import { createGift } from '../gift';
 import { formatBytes, formatDay, formatMoment, preferredLang, setLang, t, type Lang } from '../i18n';
-import { store } from '../store';
-import { footer, header, mount } from '../ui';
+import { forgetCount, store } from '../store';
+import { footer, header, mount, rememberBox, rememberFailedNote } from '../ui';
 
 const MAX_MESSAGE = 5000;
 const MAX_NAME = 40;
@@ -33,6 +33,7 @@ interface Form {
   password: string;
   hint: string;
   recipientLang: Lang;
+  remember: boolean;
 }
 
 interface Result {
@@ -43,6 +44,7 @@ interface Result {
   hasPassword: boolean;
   to: string;
   from: string;
+  rememberFailed: boolean;
 }
 
 type Step =
@@ -51,7 +53,7 @@ type Step =
   | { kind: 'done' }
   | { kind: 'preview' };
 
-let config: PublicConfig = { abuseContact: '', maxFiles: 5, maxTotalBytes: 25 * 1024 * 1024, maxUnlockDays: 60, giftTtlDays: 90, maxUnwraps: 10 };
+let config: PublicConfig = { abuseContact: '', controllerName: '', maxFiles: 5, maxTotalBytes: 25 * 1024 * 1024, maxUnlockDays: 60, giftTtlDays: 90, maxUnwraps: 10, serverTime: '' };
 let step: Step = { kind: 'form' };
 let result: Result | null = null;
 
@@ -66,6 +68,7 @@ const form: Form = {
   password: '',
   hint: '',
   recipientLang: preferredLang(),
+  remember: false,
 };
 
 function go(next: Step): void {
@@ -113,6 +116,7 @@ async function submit(): Promise<void> {
 
   const secret = randomBytes(LINK_SECRET_BYTES);
   const salt = randomBytes(SALT_BYTES);
+  const since = forgetCount();
   const password = form.password || undefined;
   const keys = await deriveKeys(secret, salt, password);
   const unlockAt = unlockMoment();
@@ -179,16 +183,23 @@ async function submit(): Promise<void> {
   const secretText = toBase64Url(secret);
   const giftLink = `${location.origin}/g/${created.giftId}#${secretText}`;
   const deleteLink = `${location.origin}/g/${created.giftId}/delete#${secretText}.${created.deleteToken}`;
-  await store.put({
-    giftId: created.giftId,
-    role: 'owner',
-    deleteToken: created.deleteToken,
-    contentKey: keys.contentKey,
-    giftLink,
-    deleteLink,
-    hasPassword: Boolean(password),
-    createdAt: new Date().toISOString(),
-  });
+  let rememberFailed = false;
+  if (form.remember) {
+    rememberFailed = !(await store.remember(
+      {
+        giftId: created.giftId,
+        role: 'owner',
+        deleteToken: created.deleteToken,
+        contentKey: keys.contentKey,
+        giftLink,
+        deleteLink,
+        hasPassword: Boolean(password),
+        createdAt: new Date().toISOString(),
+        expiresAt: created.expiresAt,
+      },
+      since,
+    ));
+  }
   result = {
     created,
     giftLink,
@@ -197,6 +208,7 @@ async function submit(): Promise<void> {
     hasPassword: Boolean(password),
     to: form.to.trim(),
     from: form.from.trim(),
+    rememberFailed,
   };
   await sleep(300);
   go({ kind: 'done' });
@@ -424,6 +436,9 @@ function formView(): HTMLElement {
       ),
       langBox,
       error ? h('p', { class: 'error-text', role: 'alert' }, error) : null,
+      rememberBox(form.remember, t('rememberOwn'), (checked) => {
+        form.remember = checked;
+      }),
       h('button', { type: 'submit', class: 'btn' }, t('wrap')),
     ),
     footer(),
@@ -523,6 +538,7 @@ function doneView(): HTMLElement {
     }).element,
     h('h1', {}, t('createdTitle')),
     h('p', { class: 'lead' }, r.unlockAt ? t('createdLeadAt', { date: formatMoment(r.unlockAt) }) : t('createdLeadNow')),
+    r.rememberFailed ? rememberFailedNote(t('rememberOwnFailed')) : null,
     h(
       'section',
       { class: 'card', 'aria-label': t('giftLink') },

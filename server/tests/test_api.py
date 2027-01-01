@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -230,6 +230,22 @@ def test_cleanup_keeps_live_gifts(h: Harness) -> None:
     h.clock.advance(days=89)
     assert asyncio.run(h.app.state.cleanup()) == 0
     assert h.storage.scan("gifts/")
+
+
+def test_config_names_the_controller(make: Any) -> None:
+    h = make(controller_name="Jana Nováková", abuse_contact="kontakt@example.cz")
+    config = h.client.get("/api/config").json()
+    assert config["controllerName"] == "Jana Nováková"
+    assert config["abuseContact"] == "kontakt@example.cz"
+
+
+def test_config_tells_the_server_time(make: Any) -> None:
+    h = make()
+    before = datetime.fromisoformat(h.client.get("/api/config").json()["serverTime"])
+    assert before == h.clock()
+    h.clock.advance(days=91)
+    after = datetime.fromisoformat(h.client.get("/api/config").json()["serverTime"])
+    assert after - before == timedelta(days=91)
 
 
 # ------------------------------------------------------------------ abuse limits
