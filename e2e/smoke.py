@@ -242,7 +242,21 @@ def check_storage_failure(browser: Browser) -> None:
     expect(page.get_by_role("alert")).to_have_text(NOT_REMEMBERED)
     shot(page, "3-remember-failed")
 
-    # Nor can it keep the tab's token: trying again after a failed load must not cost another unwrap.
+    # The browser can't tell other tabs: what it has is emptied, but it doesn't claim that all is forgotten.
+    alone = context(browser)
+    page = watch(alone.new_page(), "storage: no messages")
+    page.add_init_script("delete window.BroadcastChannel")
+    page.goto(link)
+    page.get_by_label(REMEMBER).check()
+    page.get_by_role("button", name="Rozbalit").click()
+    expect(page.get_by_text("Ahoj bez paměti")).to_be_visible(timeout=20000)
+    assert page.evaluate(REMEMBERED) == 1
+    page.goto(BASE + "/info")
+    page.get_by_role("button", name="Zapomenout všechny dárky").click()
+    expect(page.get_by_role("alert")).to_have_text(re.compile("Smaž data stránky v nastavení prohlížeče"))
+    assert page.evaluate(REMEMBERED) == 0
+
+    # Without session storage, trying again after a failed load must not cost another unwrap.
     gift_api = link.split("#")[0].replace("/g/", "/api/gifts/")
     used = page.request.get(gift_api).json()["unwrapsUsed"]
     blocked = watch(context(browser).new_page(), "storage: no session")

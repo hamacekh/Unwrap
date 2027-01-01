@@ -155,21 +155,23 @@ export const store = {
     await store.update(giftId, (existing) => existing && { ...existing, expiresAt });
   },
   /**
-   * Forgets every gift, including the tokens of all open tabs. Returns false if the browser refused.
+   * Forgets every gift, including the tokens of all open tabs. Returns false if the browser refused
+   * either part, so the page never says all is forgotten while another tab may still know a gift.
    * Empties the database instead of deleting it: deleting waits for every tab that has it open.
    */
   async forgetAll(): Promise<boolean> {
     forgetHere();
+    let told = true;
     try {
       const channel = new BroadcastChannel(FORGET_CHANNEL);
       channel.postMessage(null);
       channel.close();
     } catch {
-      // ignore
+      told = false;
     }
     try {
       await run('readwrite', (s) => s.clear());
-      return true;
+      return told;
     } catch {
       return false;
     }
