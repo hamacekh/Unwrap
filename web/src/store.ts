@@ -128,15 +128,16 @@ export const store = {
     }
   },
   /**
-   * Remembers a gift, unless all gifts were forgotten since `since` (a `forgetCount()` from when the
-   * user started), which may happen in another tab and even during the write. Never replaces the
-   * sender's own record, which holds the delete link. Returns false if the browser couldn't save it.
+   * Remembers a gift, unless all gifts were forgotten since `since`, a `forgetCount()` from when the
+   * user started. Another tab can forget them at any moment, and its message may arrive only after the
+   * write, so `forgetHere` also undoes what this page wrote. Never replaces the sender's own record,
+   * which holds the delete link. Returns false if the gift isn't remembered in the end.
    */
   async remember(record: GiftRecord, since: number): Promise<boolean> {
-    if (forgotten !== since) return true;
+    if (forgotten !== since) return false;
+    writtenHere.set(record.giftId, tokenOf(record));
     const saved = await store.update(record.giftId, (existing) => (existing?.role === 'owner' ? undefined : record), true);
-    if (forgotten !== since) await store.forgetToken(record.giftId, tokenOf(record));
-    return saved;
+    return saved && forgotten === since;
   },
   /** Forgets a gift only if it was remembered with this token, not by another tab. */
   async forgetToken(giftId: string, token: string): Promise<void> {
@@ -158,8 +159,7 @@ export const store = {
    * Empties the database instead of deleting it: deleting waits for every tab that has it open.
    */
   async forgetAll(): Promise<boolean> {
-    forgotten += 1;
-    tabTokens.clear();
+    forgetHere();
     try {
       const channel = new BroadcastChannel(FORGET_CHANNEL);
       channel.postMessage(null);
@@ -180,6 +180,15 @@ const TOKEN_PREFIX = 'rozbal.token.';
 const FORGET_CHANNEL = 'rozbal.forget';
 
 let forgotten = 0;
+/** Gifts this page has remembered, with the token of its own record. */
+const writtenHere = new Map<string, string>();
+
+function forgetHere(): void {
+  forgotten += 1;
+  tabTokens.clear();
+  for (const [giftId, token] of writtenHere) void store.forgetToken(giftId, token);
+  writtenHere.clear();
+}
 
 /** How many times all gifts were forgotten, in any tab, since this page opened. */
 export const forgetCount = (): number => forgotten;
@@ -187,10 +196,7 @@ export const forgetCount = (): number => forgotten;
 /** Runs on every page, because a tab keeps its tokens when it moves on from the gift. */
 export function forgetWithOtherTabs(): void {
   try {
-    new BroadcastChannel(FORGET_CHANNEL).onmessage = () => {
-      forgotten += 1;
-      tabTokens.clear();
-    };
+    new BroadcastChannel(FORGET_CHANNEL).onmessage = forgetHere;
   } catch {
     // ignore
   }

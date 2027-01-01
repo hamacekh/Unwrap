@@ -65,7 +65,7 @@ export function rememberBox(checked: boolean, help: string, onChange: (checked: 
   );
 }
 
-/** The user ticked the box, but the browser couldn't save the gift. */
+/** The user ticked the box, but the gift isn't remembered: the browser refused, or all were forgotten meanwhile. */
 export function rememberFailedNote(text: string): HTMLElement {
   return h('div', { class: 'note', role: 'alert' }, icon('alert', 20), h('span', {}, text));
 }

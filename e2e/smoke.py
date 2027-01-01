@@ -29,6 +29,7 @@ SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 errors: list[str] = []
 REMEMBER = "Zapamatovat si dárek v tomhle prohlížeči"
 REMEMBERED = """async () => {
+  if (!(await indexedDB.databases()).length) return 0;
   const db = await new Promise((done) => { const r = indexedDB.open('rozbal'); r.onsuccess = () => done(r.result); });
   const count = await new Promise((done) => {
     const r = db.transaction('gifts').objectStore('gifts').count(); r.onsuccess = () => done(r.result);
@@ -36,6 +37,17 @@ REMEMBERED = """async () => {
   db.close();
   return count;
 }"""
+NOT_REMEMBERED = re.compile("Prohlížeč si dárek nezapamatoval")
+# Messages from other tabs arrive late, as in a busy tab.
+SLOW_MESSAGES = """
+  const Real = BroadcastChannel;
+  window.BroadcastChannel = class {
+    constructor(name) { this.real = new Real(name); }
+    set onmessage(f) { this.real.onmessage = (event) => setTimeout(() => f(event), 2500); }
+    postMessage(data) { this.real.postMessage(data); }
+    close() { this.real.close(); }
+  };
+"""
 STORED = "async () => [localStorage.length, sessionStorage.length, (await indexedDB.databases()).length]"
 
 
@@ -153,6 +165,7 @@ def check_tabs(browser: Browser) -> None:
     expect(sender.get_by_role("heading", name="Dárek je zabalený")).to_be_visible(timeout=20000)
     link = sender.locator(".mono").inner_text()
     assert sender.evaluate(STORED) == [0, 0, 0], "a gift being created came back after all were forgotten"
+    expect(sender.get_by_role("alert")).to_have_text(NOT_REMEMBERED)
 
     # The same while a ticked gift is being unwrapped.
     browser_b = context(browser)
@@ -166,6 +179,22 @@ def check_tabs(browser: Browser) -> None:
     held.pop().continue_()
     expect(first.get_by_text("Ahoj z panelu")).to_be_visible(timeout=20000)
     assert first.evaluate(STORED) == [0, 0, 0], "a gift being unwrapped came back after all were forgotten"
+    expect(first.get_by_role("alert")).to_have_text(NOT_REMEMBERED)
+
+    # The same, but the news reaches the tab only after it has saved the gift.
+    late = watch(browser_b.new_page(), "tabs: late")
+    late.add_init_script(SLOW_MESSAGES)
+    late.route("**/unwrap", held.append)
+    late.goto(link)
+    late.get_by_label(REMEMBER).check()
+    with late.expect_request("**/unwrap"):
+        late.get_by_role("button", name="Rozbalit").click()
+    forget_all(other)
+    held.pop().continue_()
+    expect(late.get_by_text("Ahoj z panelu")).to_be_visible(timeout=20000)
+    late.wait_for_timeout(3000)
+    assert late.evaluate(REMEMBERED) == 0, "a gift saved before the news came stayed remembered"
+    assert late.evaluate("sessionStorage.length") == 0, "a token saved before the news came stayed"
 
     # Both tabs unwrap the same gift and only the first one is ticked: the other must not forget it.
     browser_c = context(browser)
@@ -187,8 +216,6 @@ def check_tabs(browser: Browser) -> None:
 
 
 def check_storage_failure(browser: Browser) -> None:
-    failed = re.compile("Prohlížeč si dárek nezapamatoval")
-
     # Site data is blocked: the sender learns that only the links on the page are left.
     sender = watch(context(browser).new_page(), "storage: sender")
     sender.add_init_script("IDBFactory.prototype.open = () => { throw new DOMException('blocked', 'SecurityError'); }")
@@ -197,7 +224,7 @@ def check_storage_failure(browser: Browser) -> None:
     sender.get_by_label(REMEMBER).check()
     sender.get_by_role("button", name="Zabalit dárek").click()
     expect(sender.get_by_role("heading", name="Dárek je zabalený")).to_be_visible(timeout=20000)
-    expect(sender.get_by_role("alert")).to_have_text(failed)
+    expect(sender.get_by_role("alert")).to_have_text(NOT_REMEMBERED)
     shot(sender, "c2-remember-failed")
     link = sender.locator(".mono").inner_text()
 
@@ -212,7 +239,7 @@ def check_storage_failure(browser: Browser) -> None:
     page.get_by_label(REMEMBER).check()
     page.get_by_role("button", name="Rozbalit").click()
     expect(page.get_by_text("Ahoj bez paměti")).to_be_visible(timeout=20000)
-    expect(page.get_by_role("alert")).to_have_text(failed)
+    expect(page.get_by_role("alert")).to_have_text(NOT_REMEMBERED)
     shot(page, "3-remember-failed")
 
     # Nor can it keep the tab's token: trying again after a failed load must not cost another unwrap.

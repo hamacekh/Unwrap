@@ -36,13 +36,21 @@ describe('store.remember', () => {
     database();
     const since = forgetCount();
     await store.forgetAll();
-    await store.remember(mine, since);
+    expect(await store.remember(mine, since)).toBe(false);
     expect(saved).toBeUndefined();
   });
 
   it('drops a gift when all were forgotten during the write', async () => {
     database(() => void store.forgetAll());
-    await store.remember(mine, forgetCount());
+    expect(await store.remember(mine, forgetCount())).toBe(false);
+    expect(saved).toBeUndefined();
+  });
+
+  it('undoes the write when the news that all were forgotten comes only after it', async () => {
+    database();
+    expect(await store.remember(mine, forgetCount())).toBe(true);
+    expect(saved).toBe(mine);
+    await store.forgetAll();
     expect(saved).toBeUndefined();
   });
 
