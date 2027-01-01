@@ -7,6 +7,7 @@ password, right password, unwrap, previews → reload without counting → new t
 "forget all" there reaches the first tab → second
 browser fails to load, ticks "remember", tries again, counts once and reopens freely → locked gift
 shows a countdown → a remembered gift goes by the server's time, whatever the device clock → delete.
+Then two tabs at once: neither undoes what the other remembered or forgot.
 Also checks that nothing is stored without an action or a tick. Fails on any console error (CSP
 violations included).
 """
@@ -127,6 +128,55 @@ def check_revealed(page: Page) -> None:
     assert Path(path).read_bytes() == (FIXTURES / "vstupenky.pdf").read_bytes()
     expect(page.get_by_text("Dárek zmizí")).to_be_visible()
     shot(page, "5-revealed")
+
+
+def check_tabs(browser: Browser) -> None:
+    def forget_all(tab: Page) -> None:
+        tab.goto(BASE + "/info")
+        tab.get_by_role("button", name="Zapomenout všechny dárky").click()
+        expect(tab.get_by_text("Prohlížeč si už žádné dárky nepamatuje.")).to_be_visible()
+        tab.wait_for_timeout(300)  # the message to the other tabs
+
+    # Everything is forgotten in another tab while a ticked gift is still being uploaded.
+    browser_a = context(browser)
+    sender, other = watch(browser_a.new_page(), "tabs: sender"), watch(browser_a.new_page(), "tabs: other")
+    held: list[Route] = []
+    sender.route("**/api/gifts", held.append)
+    sender.goto(BASE + "/zabalit")
+    sender.get_by_label("Vzkaz").fill("Ahoj z panelu")
+    sender.get_by_label(REMEMBER).check()
+    with sender.expect_request("**/api/gifts"):
+        sender.get_by_role("button", name="Zabalit dárek").click()
+    forget_all(other)
+    held.pop().continue_()
+    expect(sender.get_by_role("heading", name="Dárek je zabalený")).to_be_visible(timeout=20000)
+    link = sender.locator(".mono").inner_text()
+    assert sender.evaluate(STORED) == [0, 0, 0], "a gift being created came back after all were forgotten"
+
+    # The same while a ticked gift is being unwrapped.
+    browser_b = context(browser)
+    first, other = watch(browser_b.new_page(), "tabs: first"), watch(browser_b.new_page(), "tabs: other")
+    first.route("**/unwrap", held.append)
+    first.goto(link)
+    first.get_by_label(REMEMBER).check()
+    with first.expect_request("**/unwrap"):
+        first.get_by_role("button", name="Rozbalit").click()
+    forget_all(other)
+    held.pop().continue_()
+    expect(first.get_by_text("Ahoj z panelu")).to_be_visible(timeout=20000)
+    assert first.evaluate(STORED) == [0, 0, 0], "a gift being unwrapped came back after all were forgotten"
+
+    # Both tabs unwrap the same gift and only the first one is ticked: the other must not forget it.
+    browser_c = context(browser)
+    first, other = watch(browser_c.new_page(), "tabs: first"), watch(browser_c.new_page(), "tabs: other")
+    for tab in (first, other):
+        tab.goto(link)
+        expect(tab.get_by_role("button", name="Rozbalit")).to_be_visible(timeout=20000)
+    first.get_by_label(REMEMBER).check()
+    for tab in (first, other):
+        tab.get_by_role("button", name="Rozbalit").click()
+        expect(tab.get_by_text("Ahoj z panelu")).to_be_visible(timeout=20000)
+    assert first.evaluate(REMEMBERED) == 1, "an unticked tab forgot what another tab remembers"
 
 
 def main() -> None:
@@ -271,6 +321,7 @@ def main() -> None:
         r.goto(link)
         expect(r.get_by_role("heading", name="Dárek tu už není")).to_be_visible(timeout=20000)
 
+        check_tabs(browser)
         browser.close()
 
     if errors:

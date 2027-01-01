@@ -15,7 +15,7 @@ import {
 import { copyText, h, icon, sleep } from '../dom';
 import { createGift } from '../gift';
 import { formatBytes, formatDay, formatMoment, preferredLang, setLang, t, type Lang } from '../i18n';
-import { store } from '../store';
+import { forgetCount, store } from '../store';
 import { footer, header, mount, rememberBox } from '../ui';
 
 const MAX_MESSAGE = 5000;
@@ -115,6 +115,7 @@ async function submit(): Promise<void> {
 
   const secret = randomBytes(LINK_SECRET_BYTES);
   const salt = randomBytes(SALT_BYTES);
+  const since = forgetCount();
   const password = form.password || undefined;
   const keys = await deriveKeys(secret, salt, password);
   const unlockAt = unlockMoment();
@@ -182,17 +183,20 @@ async function submit(): Promise<void> {
   const giftLink = `${location.origin}/g/${created.giftId}#${secretText}`;
   const deleteLink = `${location.origin}/g/${created.giftId}/delete#${secretText}.${created.deleteToken}`;
   if (form.remember) {
-    await store.put({
-      giftId: created.giftId,
-      role: 'owner',
-      deleteToken: created.deleteToken,
-      contentKey: keys.contentKey,
-      giftLink,
-      deleteLink,
-      hasPassword: Boolean(password),
-      createdAt: new Date().toISOString(),
-      expiresAt: created.expiresAt,
-    });
+    await store.remember(
+      {
+        giftId: created.giftId,
+        role: 'owner',
+        deleteToken: created.deleteToken,
+        contentKey: keys.contentKey,
+        giftLink,
+        deleteLink,
+        hasPassword: Boolean(password),
+        createdAt: new Date().toISOString(),
+        expiresAt: created.expiresAt,
+      },
+      since,
+    );
   }
   result = {
     created,

@@ -66,10 +66,12 @@ async function run<T>(
   const db = await open(create);
   if (!db) return undefined;
   try {
+    // Waits for the whole transaction, so a write is safe once this resolves, even if the tab closes.
     return await new Promise<T>((resolve, reject) => {
-      const request = work(db.transaction(STORE, mode).objectStore(STORE));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
+      const transaction = db.transaction(STORE, mode);
+      const request = work(transaction.objectStore(STORE));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error);
     });
   } finally {
     db.close();
@@ -92,12 +94,46 @@ export const store = {
       return [];
     }
   },
-  async put(record: GiftRecord): Promise<void> {
+  /**
+   * Reads and writes in one transaction, so tabs can't undo each other's work. `change` returns the
+   * new record, null to delete it, or undefined to leave it as it is.
+   */
+  async update(
+    giftId: string,
+    change: (record: GiftRecord | undefined) => GiftRecord | null | undefined,
+    create = false,
+  ): Promise<void> {
     try {
-      await run('readwrite', (s) => s.put(record), true);
+      await run(
+        'readwrite',
+        (s) => {
+          const request = s.get(giftId);
+          request.addEventListener('success', () => {
+            const next = change(request.result as GiftRecord | undefined);
+            if (next) s.put(next);
+            else if (next === null) s.delete(giftId);
+          });
+          return request;
+        },
+        create,
+      );
     } catch {
       // ignore
     }
+  },
+  /**
+   * Remembers a gift, unless all gifts were forgotten since `since` (a `forgetCount()` from when the
+   * user started), which may happen in another tab and even during the write. Never replaces the
+   * sender's own record, which holds the delete link.
+   */
+  async remember(record: GiftRecord, since: number): Promise<void> {
+    if (forgotten !== since) return;
+    await store.update(record.giftId, (existing) => (existing?.role === 'owner' ? undefined : record), true);
+    if (forgotten !== since) await store.remove(record.giftId);
+  },
+  /** Forgets a gift only if it was remembered with this token, not by another tab. */
+  async forgetToken(giftId: string, token: string): Promise<void> {
+    await store.update(giftId, (existing) => (existing?.role === 'recipient' && existing.token === token ? null : undefined));
   },
   async remove(giftId: string): Promise<void> {
     try {
@@ -106,22 +142,13 @@ export const store = {
       // ignore
     }
   },
-  /** Updates the record only if it is still there, in one transaction, so a forgotten gift stays forgotten. */
+  /** Only if the record is still there, so a forgotten gift stays forgotten. */
   async setExpiry(giftId: string, expiresAt: string): Promise<void> {
-    try {
-      await run('readwrite', (s) => {
-        const request = s.get(giftId);
-        request.addEventListener('success', () => {
-          if (request.result) s.put({ ...(request.result as GiftRecord), expiresAt });
-        });
-        return request;
-      });
-    } catch {
-      // ignore
-    }
+    await store.update(giftId, (existing) => existing && { ...existing, expiresAt });
   },
   /** Forgets every gift, including the tokens of all open tabs. Returns false if the browser refused. */
   forgetAll(): Promise<boolean> {
+    forgotten += 1;
     tabTokens.clear();
     try {
       const channel = new BroadcastChannel(FORGET_CHANNEL);
@@ -145,10 +172,18 @@ export const store = {
 const TOKEN_PREFIX = 'rozbal.token.';
 const FORGET_CHANNEL = 'rozbal.forget';
 
+let forgotten = 0;
+
+/** How many times all gifts were forgotten, in any tab, since this page opened. */
+export const forgetCount = (): number => forgotten;
+
 /** Runs on every page, because a tab keeps its tokens when it moves on from the gift. */
 export function forgetWithOtherTabs(): void {
   try {
-    new BroadcastChannel(FORGET_CHANNEL).onmessage = () => tabTokens.clear();
+    new BroadcastChannel(FORGET_CHANNEL).onmessage = () => {
+      forgotten += 1;
+      tabTokens.clear();
+    };
   } catch {
     // ignore
   }

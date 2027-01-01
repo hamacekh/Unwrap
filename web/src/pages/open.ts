@@ -25,7 +25,7 @@ import {
   type Lang,
 } from '../i18n';
 import { fileCard, type GiftFile } from '../preview';
-import { store, tabTokens, type OwnerRecord } from '../store';
+import { forgetCount, store, tabTokens, type OwnerRecord } from '../store';
 import { footer, header, mount, rememberBox } from '../ui';
 import { linkify } from '../linkify';
 
@@ -134,8 +134,8 @@ async function loadContent(token: string, key: CryptoKey): Promise<Content> {
   return { manifest, files, failed };
 }
 
-/** Opens a gift this tab has already unwrapped. False if the server doesn't know the token any more. */
-async function reopen(token: string, key: CryptoKey): Promise<boolean> {
+/** Loads a gift this tab has already unwrapped. False if the server doesn't know the token any more. */
+async function loadAgain(token: string, key: CryptoKey): Promise<boolean> {
   try {
     content = await loadContent(token, key);
   } catch (error) {
@@ -143,33 +143,39 @@ async function reopen(token: string, key: CryptoKey): Promise<boolean> {
     tabTokens.remove(giftId);
     return false;
   }
-  go({ kind: 'revealed', fresh: false });
   return true;
 }
 
 /** Follows the checkbox as it is now: after a failed load, the recipient can change it and try again. */
-async function rememberOrForget(token: string, contentKey: CryptoKey): Promise<void> {
+async function rememberOrForget(token: string, contentKey: CryptoKey, since: number): Promise<void> {
   if (!info) return;
-  if (!remember) return store.remove(giftId);
-  await store.put({
-    giftId,
-    role: 'recipient',
-    token,
-    contentKey,
-    unwrappedAt: new Date().toISOString(),
-    expiresAt: info.expiresAt,
-  });
+  if (!remember) return store.forgetToken(giftId, token);
+  await store.remember(
+    {
+      giftId,
+      role: 'recipient',
+      token,
+      contentKey,
+      unwrappedAt: new Date().toISOString(),
+      expiresAt: info.expiresAt,
+    },
+    since,
+  );
 }
 
 // ------------------------------------------------------------------ actions
 
 async function startUnwrap(password?: string): Promise<void> {
   if (!info) return;
+  const since = forgetCount();
   const keys = await deriveKeys(secret, fromBase64Url(info.salt), password);
   const kept = tabTokens.get(giftId);
   if (kept) {
     try {
-      if (await reopen(kept, keys.contentKey)) return await rememberOrForget(kept, keys.contentKey);
+      if (await loadAgain(kept, keys.contentKey)) {
+        await rememberOrForget(kept, keys.contentKey, since);
+        return go({ kind: 'revealed', fresh: false });
+      }
     } catch (error) {
       if (error instanceof DecryptError) return go(info.hasPassword ? { kind: 'password', wrong: true } : { kind: 'broken' });
       throw error;
@@ -192,8 +198,8 @@ async function startUnwrap(password?: string): Promise<void> {
     }
     throw error;
   }
-  tabTokens.put(giftId, token);
-  await rememberOrForget(token, keys.contentKey);
+  if (since === forgetCount()) tabTokens.put(giftId, token);
+  await rememberOrForget(token, keys.contentKey, since);
   // Load while the animation plays; reveal when both are done.
   const loading = loadContent(token, keys.contentKey);
   go({ kind: 'unwrapping' });
@@ -530,7 +536,7 @@ async function start(): Promise<void> {
     // With a password, the key can't be derived without asking for it again; the token still spares an unwrap.
     if (info.hasPassword) return go({ kind: 'password' });
     try {
-      if (await reopen(kept, contentKey)) return;
+      if (await loadAgain(kept, contentKey)) return go({ kind: 'revealed', fresh: false });
     } catch (error) {
       return go(error instanceof DecryptError ? { kind: 'broken' } : { kind: 'ready', error: t('genericError') });
     }
