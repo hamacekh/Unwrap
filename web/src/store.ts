@@ -30,6 +30,8 @@ export interface OwnerRecord {
 
 export type GiftRecord = RecipientRecord | OwnerRecord;
 
+const tokenOf = (record: GiftRecord): string => (record.role === 'owner' ? record.deleteToken : record.token);
+
 const DB_NAME = 'rozbal';
 const STORE = 'gifts';
 
@@ -133,12 +135,12 @@ export const store = {
   async remember(record: GiftRecord, since: number): Promise<boolean> {
     if (forgotten !== since) return true;
     const saved = await store.update(record.giftId, (existing) => (existing?.role === 'owner' ? undefined : record), true);
-    if (forgotten !== since) await store.remove(record.giftId);
+    if (forgotten !== since) await store.forgetToken(record.giftId, tokenOf(record));
     return saved;
   },
   /** Forgets a gift only if it was remembered with this token, not by another tab. */
   async forgetToken(giftId: string, token: string): Promise<void> {
-    await store.update(giftId, (existing) => (existing?.role === 'recipient' && existing.token === token ? null : undefined));
+    await store.update(giftId, (existing) => (existing && tokenOf(existing) === token ? null : undefined));
   },
   async remove(giftId: string): Promise<void> {
     try {
@@ -151,8 +153,11 @@ export const store = {
   async setExpiry(giftId: string, expiresAt: string): Promise<void> {
     await store.update(giftId, (existing) => existing && { ...existing, expiresAt });
   },
-  /** Forgets every gift, including the tokens of all open tabs. Returns false if the browser refused. */
-  forgetAll(): Promise<boolean> {
+  /**
+   * Forgets every gift, including the tokens of all open tabs. Returns false if the browser refused.
+   * Empties the database instead of deleting it: deleting waits for every tab that has it open.
+   */
+  async forgetAll(): Promise<boolean> {
     forgotten += 1;
     tabTokens.clear();
     try {
@@ -162,15 +167,12 @@ export const store = {
     } catch {
       // ignore
     }
-    return new Promise((resolve) => {
-      try {
-        const request = indexedDB.deleteDatabase(DB_NAME);
-        request.onsuccess = () => resolve(true);
-        request.onerror = () => resolve(false);
-      } catch {
-        resolve(false);
-      }
-    });
+    try {
+      await run('readwrite', (s) => s.clear());
+      return true;
+    } catch {
+      return false;
+    }
   },
 };
 
@@ -194,9 +196,14 @@ export function forgetWithOtherTabs(): void {
   }
 }
 
+/** Without sessionStorage, tokens last at least until a reload, so trying again costs no unwrap. */
+const inMemory = new Map<string, string>();
+
 /** Unwrap tokens of this tab. No key is kept: the page derives it again from the link and password. */
 export const tabTokens = {
   get(giftId: string): string | null {
+    const token = inMemory.get(giftId);
+    if (token) return token;
     try {
       return sessionStorage.getItem(TOKEN_PREFIX + giftId);
     } catch {
@@ -204,6 +211,7 @@ export const tabTokens = {
     }
   },
   put(giftId: string, token: string): void {
+    inMemory.set(giftId, token);
     try {
       sessionStorage.setItem(TOKEN_PREFIX + giftId, token);
     } catch {
@@ -211,6 +219,7 @@ export const tabTokens = {
     }
   },
   remove(giftId: string): void {
+    inMemory.delete(giftId);
     try {
       sessionStorage.removeItem(TOKEN_PREFIX + giftId);
     } catch {
@@ -218,6 +227,7 @@ export const tabTokens = {
     }
   },
   clear(): void {
+    inMemory.clear();
     try {
       for (const key of Object.keys(sessionStorage)) if (key.startsWith(TOKEN_PREFIX)) sessionStorage.removeItem(key);
     } catch {

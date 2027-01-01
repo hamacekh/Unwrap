@@ -179,6 +179,12 @@ def check_tabs(browser: Browser) -> None:
         expect(tab.get_by_text("Ahoj z panelu")).to_be_visible(timeout=20000)
     assert first.evaluate(REMEMBERED) == 1, "an unticked tab forgot what another tab remembers"
 
+    # Forgetting works even while another tab has the database open.
+    first.evaluate("async () => { window.held = await new Promise((done) => {"
+                   " const r = indexedDB.open('rozbal'); r.onsuccess = () => done(r.result); }); }")
+    forget_all(other)
+    assert other.evaluate(REMEMBERED) == 0, "a gift survived because another tab had the database open"
+
 
 def check_storage_failure(browser: Browser) -> None:
     failed = re.compile("Prohlížeč si dárek nezapamatoval")
@@ -208,6 +214,22 @@ def check_storage_failure(browser: Browser) -> None:
     expect(page.get_by_text("Ahoj bez paměti")).to_be_visible(timeout=20000)
     expect(page.get_by_role("alert")).to_have_text(failed)
     shot(page, "3-remember-failed")
+
+    # Nor can it keep the tab's token: trying again after a failed load must not cost another unwrap.
+    gift_api = link.split("#")[0].replace("/g/", "/api/gifts/")
+    used = page.request.get(gift_api).json()["unwrapsUsed"]
+    blocked = watch(context(browser).new_page(), "storage: no session")
+    blocked.add_init_script(
+        "Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } })"
+    )
+    blocked.route("**/manifest", lambda route: route.fulfill(status=429, json={"error": "rate_limited"}))
+    blocked.goto(link)
+    blocked.get_by_role("button", name="Rozbalit").click()
+    expect(blocked.get_by_text("Něco se pokazilo.")).to_be_visible(timeout=20000)
+    blocked.unroute("**/manifest")
+    blocked.get_by_role("button", name="Rozbalit").click()
+    expect(blocked.get_by_text("Ahoj bez paměti")).to_be_visible(timeout=20000)
+    assert page.request.get(gift_api).json()["unwrapsUsed"] == used + 1, "trying again cost another unwrap"
 
     # Not ticked: nothing was asked for, so there is nothing to report.
     other = watch(recipient.new_page(), "storage: not ticked")

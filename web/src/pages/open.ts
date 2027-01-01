@@ -525,8 +525,9 @@ async function start(): Promise<void> {
   if (envelope.lang === 'cs' || envelope.lang === 'en') setLang(envelope.lang, false);
 
   if (record) {
+    const token = record.role === 'owner' ? record.deleteToken : record.token;
     try {
-      content = await loadContent(record.role === 'owner' ? record.deleteToken : record.token, record.contentKey);
+      content = await loadContent(token, record.contentKey);
       if (record.role === 'recipient') return go({ kind: 'revealed', fresh: false });
       owner = record;
       return go({ kind: 'owner' });
@@ -535,7 +536,7 @@ async function start(): Promise<void> {
       // Only a token the server doesn't know makes the record useless. Anything else can pass, so the
       // button then loads the page again instead of using up an unwrap.
       if (!(error instanceof ApiError) || error.status !== 401) return go({ kind: 'ready', error: t('genericError'), reload: true });
-      await store.remove(giftId);
+      await store.forgetToken(giftId, token);
     }
   }
 
