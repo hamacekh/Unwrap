@@ -48,6 +48,14 @@ export class ApiError extends Error {
 }
 
 /**
+ * The server itself says the gift is expired, deleted or never existed. Checks the code, not just the
+ * status: Railway's proxy answers 404 too when the service is down, and that must not delete anything.
+ */
+export function isGoneError(error: unknown): boolean {
+  return error instanceof ApiError && (error.code === 'not_found' || error.code === 'expired');
+}
+
+/**
  * The server sleeps when nobody uses it. While it wakes, Railway's proxy may answer with a bare
  * 502–504 or drop the connection. Our own errors are always JSON, so a gateway status without JSON,
  * or no answer at all, means "try again in a moment". About 20 seconds in total.

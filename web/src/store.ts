@@ -32,14 +32,6 @@ export type GiftRecord = RecipientRecord | OwnerRecord;
 const DB_NAME = 'rozbal';
 const STORE = 'gifts';
 
-/** No gift lives longer, so an old record without `expiresAt` is surely dead this long after it was made. */
-const MAX_LIFE_MS = 90 * 86400000;
-
-export function isExpired(record: GiftRecord, now: number): boolean {
-  if (record.expiresAt) return now >= Date.parse(record.expiresAt);
-  return now >= Date.parse(record.role === 'owner' ? record.createdAt : record.unwrappedAt) + MAX_LIFE_MS;
-}
-
 /**
  * Resolves to null if there is no database and `create` is false. Someone who only looks around must
  * leave with nothing stored, so reading never creates the database.
@@ -87,10 +79,16 @@ async function run<T>(
 export const store = {
   async get(giftId: string): Promise<GiftRecord | null> {
     try {
-      const record = (await run('readonly', (s) => s.get(giftId))) as GiftRecord | undefined;
-      return record && !isExpired(record, Date.now()) ? record : null;
+      return ((await run('readonly', (s) => s.get(giftId))) as GiftRecord | undefined) ?? null;
     } catch {
       return null;
+    }
+  },
+  async all(): Promise<GiftRecord[]> {
+    try {
+      return ((await run('readonly', (s) => s.getAll())) as GiftRecord[] | undefined) ?? [];
+    } catch {
+      return [];
     }
   },
   async put(record: GiftRecord): Promise<void> {
@@ -107,13 +105,16 @@ export const store = {
       // ignore
     }
   },
-  /** Runs on every page: a record is needed only while its gift exists. */
-  async removeExpired(): Promise<void> {
+  /** Updates the record only if it is still there, in one transaction, so a forgotten gift stays forgotten. */
+  async setExpiry(giftId: string, expiresAt: string): Promise<void> {
     try {
-      const records = ((await run('readonly', (s) => s.getAll())) ?? []) as GiftRecord[];
-      for (const record of records) {
-        if (isExpired(record, Date.now())) await run('readwrite', (s) => s.delete(record.giftId));
-      }
+      await run('readwrite', (s) => {
+        const request = s.get(giftId);
+        request.addEventListener('success', () => {
+          if (request.result) s.put({ ...(request.result as GiftRecord), expiresAt });
+        });
+        return request;
+      });
     } catch {
       // ignore
     }

@@ -47,7 +47,8 @@ stored objects plus their links, passwords and expected contents). Rules, in ful
 - **No consent banner, so nothing optional in the browser.** Store something only when a feature the
   user just asked for needs it, and only until the tab closes (`sessionStorage`). Anything longer
   needs a checkbox that is empty by default, and ends when the gift expires. Describe it on
-  `/info#soukromi`. No cookies, analytics or third-party requests. `e2e/smoke.py` checks that a
+  `/info#soukromi`. Delete a remembered gift only when the server says it is gone, never by the
+  device clock or after a failed request (`web/src/expiry.ts`). No cookies, analytics or third-party requests. `e2e/smoke.py` checks that a
   visitor who only looks around leaves with nothing stored.
 - **One Uvicorn worker** on purpose: rate limits and the per-gift unwrap lock live in the process.
   Limits that must survive restarts or app sleeping live in the bucket.

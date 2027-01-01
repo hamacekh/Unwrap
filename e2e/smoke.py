@@ -4,7 +4,8 @@
 
 Drives real Chrome through: create (files + message + password) → owner view → recipient: wrong
 password, right password, unwrap, previews → reload without counting → new tab forgot it → second
-browser ticks "remember", counts once and reopens freely → locked gift shows a countdown → delete.
+browser fails to load, ticks "remember", tries again, counts once and reopens freely → locked gift
+shows a countdown → a clock that runs ahead forgets nothing → delete.
 Also checks that nothing is stored without an action or a tick. Fails on any console error (CSP
 violations included).
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
@@ -24,6 +25,14 @@ FIXTURES = Path(__file__).parent / "fixtures"
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 errors: list[str] = []
 REMEMBER = "Zapamatovat si dárek v tomhle prohlížeči"
+REMEMBERED = """async () => {
+  const db = await new Promise((done) => { const r = indexedDB.open('rozbal'); r.onsuccess = () => done(r.result); });
+  const count = await new Promise((done) => {
+    const r = db.transaction('gifts').objectStore('gifts').count(); r.onsuccess = () => done(r.result);
+  });
+  db.close();
+  return count;
+}"""
 STORED = "async () => [localStorage.length, sessionStorage.length, (await indexedDB.databases()).length]"
 
 
@@ -173,11 +182,18 @@ def main() -> None:
         again.goto(link)
         expect(again.get_by_role("heading", name="Je čas rozbalit dárek")).to_be_visible(timeout=20000)
 
-        # A second browser counts as a second unwrap. Ticked, so it reopens straight to the open gift.
+        # A second browser counts as a second unwrap. The first try fails to load; ticking the box before
+        # the next one still counts, and then it reopens straight to the open gift.
         other = context(browser)
         o = watch(other.new_page(), "other")
         o.goto(link)
         expect(o.get_by_label(REMEMBER)).not_to_be_checked(timeout=20000)
+        o.route("**/manifest", lambda route: route.fulfill(status=429, json={"error": "rate_limited"}))
+        o.get_by_role("button", name="Rozbalit").click()
+        o.get_by_label("Heslo").fill("vánoce")
+        o.get_by_role("button", name="Rozbalit").click()
+        expect(o.get_by_text("Něco se pokazilo.")).to_be_visible(timeout=20000)
+        o.unroute("**/manifest")
         o.get_by_label(REMEMBER).check()
         o.get_by_role("button", name="Rozbalit").click()
         o.get_by_label("Heslo").fill("vánoce")
@@ -209,11 +225,25 @@ def main() -> None:
         f.goto(BASE + "/info")
         expect(f.get_by_role("heading", name="Jak Dárečky chrání tvůj dárek")).to_be_visible()
         shot(f, "info")
+
+        # A device clock that runs ahead must not forget a gift that still exists.
+        other.clock.set_fixed_time(datetime.now(UTC) + timedelta(days=200))
+        with o.expect_response(re.compile(r"/api/gifts/")) as asked:
+            o.goto(BASE + "/")
+        assert asked.value.status == 200
+        o.wait_for_load_state("networkidle")
+        assert o.evaluate(REMEMBERED) == 1, "a wrong clock deleted a remembered gift"
+
         s.goto(delete_link)
         expect(s.get_by_role("heading", name="Smazat dárek")).to_be_visible(timeout=20000)
         expect(s.get_by_text("Rozbaleno 2× z 10")).to_be_visible()
         s.get_by_role("button", name="Smazat dárek").click()
         expect(s.get_by_role("heading", name="Dárek je smazaný.")).to_be_visible(timeout=20000)
+        with o.expect_response(re.compile(r"/api/gifts/")) as asked:
+            o.goto(BASE + "/")
+        assert asked.value.status == 404
+        o.wait_for_load_state("networkidle")
+        assert o.evaluate(REMEMBERED) == 0, "a deleted gift is still remembered"
         r.goto("about:blank")
         r.goto(link)
         expect(r.get_by_role("heading", name="Dárek tu už není")).to_be_visible(timeout=20000)
