@@ -63,9 +63,9 @@ def watch(page: Page, label: str) -> Page:
     return page
 
 
-def server_time(route: Route, moment: datetime) -> None:
+def config_with(route: Route, **changes: object) -> None:
     response = route.fetch()
-    route.fulfill(response=response, json={**response.json(), "serverTime": moment.isoformat()})
+    route.fulfill(response=response, json={**response.json(), **changes})
 
 
 def context(browser: Browser) -> BrowserContext:
@@ -395,7 +395,15 @@ def main() -> None:
         # Info page and delete.
         f.goto(BASE + "/info")
         expect(f.get_by_role("heading", name="Jak Dárečky chrání tvůj dárek")).to_be_visible()
+        expect(f.locator("main")).to_contain_text("Dárek je dostupný nejvýš 90 dní.")
         shot(f, "info")
+        f.route("**/api/config", lambda route: config_with(route, giftTtlDays=2))
+        f.reload()
+        expect(f.locator("main")).to_contain_text("Dárek je dostupný nejvýš 2 dny.")
+        assert "90 dní" not in f.locator("main").inner_text(), "the info page promises a fixed 90 days"
+        f.get_by_role("button", name="Switch to English").click()
+        expect(f.locator("main")).to_contain_text("A gift is available for 2 days at most.")
+        assert not re.search(r"90 days|\{\w+\}", f.locator("main").inner_text())
 
         # A remembered gift goes by the server's time: a device clock that runs ahead doesn't delete it,
         # one that runs behind doesn't keep it. Neither visit tells the server which gift it is.
@@ -407,7 +415,7 @@ def main() -> None:
         o.wait_for_load_state("networkidle")
         assert o.evaluate(REMEMBERED) == 1, "a clock that runs ahead deleted a remembered gift"
         other.clock.set_fixed_time(now - timedelta(days=200))
-        o.route("**/api/config", lambda route: server_time(route, now + timedelta(days=91)))
+        o.route("**/api/config", lambda route: config_with(route, serverTime=(now + timedelta(days=91)).isoformat()))
         o.goto(BASE + "/")
         o.wait_for_load_state("networkidle")
         assert o.evaluate(REMEMBERED) == 0, "a clock that runs behind kept an expired gift"

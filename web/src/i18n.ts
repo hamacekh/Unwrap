@@ -319,6 +319,13 @@ export function filesCount(n: number): string {
     : plural('en', n, { one: 'The gift holds {n} file', other: 'The gift holds {n} files' });
 }
 
+/** "90 dní" / "90 days" */
+export function daysText(n: number): string {
+  return current === 'cs'
+    ? plural('cs', n, { one: '{n} den', few: '{n} dny', other: '{n} dní' })
+    : plural('en', n, { one: '{n} day', other: '{n} days' });
+}
+
 export function nearLimit(left: number): string {
   if (current === 'cs') return `Dárek jde rozbalit už jen ${left}×. Otevři ho tam, kde si ho chceš nechat.`;
   return left === 1

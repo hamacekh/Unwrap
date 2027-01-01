@@ -2,7 +2,7 @@
 
 import { api } from '../api';
 import { h, icon, type IconName } from '../dom';
-import { lang, preferredLang, setLang } from '../i18n';
+import { daysText, lang, preferredLang, setLang } from '../i18n';
 import { store } from '../store';
 import { backLink, footer, header, mount, SOURCE_URL } from '../ui';
 
@@ -38,10 +38,10 @@ const copy = {
     browser: [
       'Přístupový kód dárku, který rozbalíš, aby se obnovení stránky nezapočítalo jako další rozbalení. Jen do zavření panelu.',
       'Jazyk, když ho přepneš tlačítkem. Jen do zavření panelu.',
-      'Dárek, u kterého zaškrtneš „Zapamatovat si dárek“: jeho adresu, klíč a přístupový kód. Když ho posíláš ty, i odkaz na něj a odkaz pro smazání. Dokud dárek nevyprší, nejvýš 90 dní.',
+      'Dárek, u kterého zaškrtneš „Zapamatovat si dárek“: jeho adresu, klíč a přístupový kód. Když ho posíláš ty, i odkaz na něj a odkaz pro smazání. Dokud dárek nevyprší, nejvýš {days}.',
     ],
     browserEnd:
-      'Záznam o vypršeném dárku smažeme, jakmile v tomhle prohlížeči znovu otevřeš Dárečky. Smazat všechny můžeš i hned. Rozbalené dárky se pak při dalším otevření započítají znovu a ke svým se dostaneš jen přes odkazy, které máš uložené jinde.',
+      'Záznam o vypršeném dárku smažeme, až v tomhle prohlížeči znovu otevřeš Dárečky a stránka se spojí se serverem. Když se to nepovede, zkusí to při další návštěvě. Smazat všechny můžeš i hned. Rozbalené dárky se pak při dalším otevření započítají znovu a ke svým se dostaneš jen přes odkazy, které máš uložené jinde.',
     forget: 'Zapomenout všechny dárky',
     forgotten: 'Prohlížeč si už žádné dárky nepamatuje.',
     forgetFailed: 'Nepovedlo se to. Smaž data stránky v nastavení prohlížeče.',
@@ -54,7 +54,7 @@ const copy = {
       ],
       [
         'Zašifrovaný dárek a údaje o něm',
-        'Bez nich by služba, o kterou žádáš, nefungovala (čl. 6 odst. 1 písm. b) GDPR). Dárek je dostupný nejvýš 90 dní, potom ho smažeme. Smazat ho můžeš i dřív.',
+        'Bez nich by služba, o kterou žádáš, nefungovala (čl. 6 odst. 1 písm. b) GDPR). Dárek je dostupný nejvýš {days}. Pak ho už nikdo neotevře a smaže ho nejbližší úklid. Když web nikdo nepoužívá, server spí a úklid proběhne, až ho zase někdo otevře. Smazat dárek můžeš i dřív.',
       ],
       [
         'Komu je předáváme',
@@ -72,7 +72,7 @@ const copy = {
     careTitle: 'Na co si dát pozor',
     care: [
       'Kdo má celý odkaz a heslo, může dárek otevřít. Posílej ho jen tomu, komu patří.',
-      'Dárek vydrží 90 dní a rozbalit jde nejvýš 10×. Pak zmizí.',
+      'Dárek vydrží {days} a rozbalit jde nejvýš 10×. Pak zmizí.',
     ],
     codeBefore: 'Zamykání dělá kód, který stránka načte z našeho serveru. Je veřejný na ',
     codeLink: 'GitHubu',
@@ -114,10 +114,10 @@ const copy = {
     browser: [
       'The access code of a gift you unwrap, so that reloading the page doesn’t count as another unwrap. Only until you close the tab.',
       'The language, if you switch it with the button. Only until you close the tab.',
-      'A gift for which you tick “Remember this gift”: its address, key and access code. If you are the sender, also its link and delete link. Until the gift expires, 90 days at most.',
+      'A gift for which you tick “Remember this gift”: its address, key and access code. If you are the sender, also its link and delete link. Until the gift expires, {days} at most.',
     ],
     browserEnd:
-      'We delete the record of an expired gift as soon as you open Dárečky in this browser again. You can also delete them all now. Gifts you unwrapped will then count again the next time you open them, and you can get to your own only with links you saved elsewhere.',
+      'We delete the record of an expired gift when you open Dárečky in this browser again and the page reaches the server. If it can’t, it tries again on your next visit. You can also delete them all now. Gifts you unwrapped will then count again the next time you open them, and you can get to your own only with links you saved elsewhere.',
     forget: 'Forget all gifts',
     forgotten: 'Your browser no longer remembers any gifts.',
     forgetFailed: 'That didn’t work. Clear this site’s data in your browser settings.',
@@ -130,7 +130,7 @@ const copy = {
       ],
       [
         'The encrypted gift and its details',
-        'Without them the service you ask for wouldn’t work (Art. 6(1)(b) GDPR). A gift is available for 90 days at most, then we delete it. You can delete it sooner.',
+        'Without them the service you ask for wouldn’t work (Art. 6(1)(b) GDPR). A gift is available for {days} at most. After that nobody can open it and the next cleanup deletes it. When nobody uses the site, the server sleeps, and the cleanup runs once someone opens it again. You can delete the gift sooner.',
       ],
       [
         'Who gets them',
@@ -148,7 +148,7 @@ const copy = {
     careTitle: 'Good to know',
     care: [
       'Anyone with the whole link and the password can open the gift. Send it only to the person it’s for.',
-      'A gift lasts 90 days and can be unwrapped at most 10 times. Then it disappears.',
+      'A gift lasts {days} and can be unwrapped at most 10 times. Then it disappears.',
     ],
     codeBefore: 'The locking is done by code the page loads from our server. It is public on ',
     codeLink: 'GitHub',
@@ -163,6 +163,7 @@ const copy = {
 
 let contact = '';
 let controllerName = '';
+let giftTtlDays = 90;
 let forgetState: 'idle' | 'done' | 'failed' = 'idle';
 
 /** You → server → recipient carry only locked data; the key takes the dashed route in the link. */
@@ -191,6 +192,7 @@ function keyFlow(c: (typeof copy)['cs']): HTMLElement {
 
 function render(): HTMLElement {
   const c = copy[lang()];
+  const withDays = (text: string) => text.replace('{days}', daysText(giftTtlDays));
   const list = (items: string[], glyph: 'lock' | 'eye', gold: boolean) =>
     h('ul', { class: `ticks${gold ? ' gold' : ''}` }, items.map((item) => h('li', {}, icon(glyph, 18), h('span', {}, item))));
   const mail = contact.includes('@') ? `mailto:${contact}` : contact.startsWith('https://') ? contact : '';
@@ -214,7 +216,7 @@ function render(): HTMLElement {
       { class: 'card', id: 'soukromi' },
       h('h2', {}, c.browserTitle),
       h('p', { class: 'small' }, c.browserLead),
-      list(c.browser, 'eye', false),
+      list(c.browser.map(withDays), 'eye', false),
       h('p', { class: 'small' }, c.browserEnd),
       forgetState === 'done'
         ? h('p', { class: 'small', role: 'status' }, c.forgotten)
@@ -227,7 +229,7 @@ function render(): HTMLElement {
       h('h2', {}, c.privacyTitle),
       [[c.controller, [controllerName, contact].filter(Boolean).join(', ')], ...c.privacy]
         .filter(([, text]) => text)
-        .map(([term, text]) => h('p', { class: 'small' }, h('b', {}, `${term}: `), text)),
+        .map(([term, text]) => h('p', { class: 'small' }, h('b', {}, `${term}: `), withDays(text))),
     ),
     h(
       'section',
@@ -236,7 +238,7 @@ function render(): HTMLElement {
       h(
         'ul',
         { class: 'bullets' },
-        c.care.map((item) => h('li', {}, item)),
+        c.care.map((item) => h('li', {}, withDays(item))),
         h('li', {}, c.codeBefore, h('a', { href: SOURCE_URL, rel: 'noopener noreferrer' }, c.codeLink), c.codeAfter),
       ),
     ),
@@ -265,6 +267,7 @@ api
   .then((config) => {
     contact = config.abuseContact;
     controllerName = config.controllerName;
+    giftTtlDays = config.giftTtlDays;
     redraw();
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
   })
