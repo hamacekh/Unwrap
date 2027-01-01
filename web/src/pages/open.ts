@@ -26,7 +26,7 @@ import {
 } from '../i18n';
 import { fileCard, type GiftFile } from '../preview';
 import { forgetCount, store, tabTokens, type OwnerRecord } from '../store';
-import { footer, header, mount, rememberBox } from '../ui';
+import { footer, header, mount, rememberBox, rememberFailedNote } from '../ui';
 import { linkify } from '../linkify';
 
 interface Envelope {
@@ -70,6 +70,7 @@ let envelope: Envelope = {};
 let content: Content | null = null;
 let owner: OwnerRecord | null = null;
 let remember = false;
+let rememberFailed = false;
 let serverOffset = 0;
 let countdownTimer: number | undefined;
 let unwrapDone: Promise<void> | null = null;
@@ -149,8 +150,9 @@ async function loadAgain(token: string, key: CryptoKey): Promise<boolean> {
 /** Follows the checkbox as it is now: after a failed load, the recipient can change it and try again. */
 async function rememberOrForget(token: string, contentKey: CryptoKey, since: number): Promise<void> {
   if (!info) return;
+  rememberFailed = false;
   if (!remember) return store.forgetToken(giftId, token);
-  await store.remember(
+  rememberFailed = !(await store.remember(
     {
       giftId,
       role: 'recipient',
@@ -160,7 +162,7 @@ async function rememberOrForget(token: string, contentKey: CryptoKey, since: num
       expiresAt: info.expiresAt,
     },
     since,
-  );
+  ));
 }
 
 // ------------------------------------------------------------------ actions
@@ -388,7 +390,13 @@ function revealedView(): HTMLElement {
       : h('h1', {}, t('aGiftForYou')),
     envelope.to ? h('p', { class: 'lead' }, t('forLine', { name: envelope.to })) : null,
   );
-  const main = h('div', { class: 'revealed-main' }, contentBlocks(content), expiryNote(content));
+  const main = h(
+    'div',
+    { class: 'revealed-main' },
+    rememberFailed ? rememberFailedNote(t('rememberOpenedFailed')) : null,
+    contentBlocks(content),
+    expiryNote(content),
+  );
   if (fresh) main.classList.add('fade-in');
   return h('main', { class: 'page wide' }, header(() => redraw()), h('div', { class: 'revealed-grid' }, side, main), footer());
 }

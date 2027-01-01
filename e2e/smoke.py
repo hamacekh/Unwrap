@@ -7,7 +7,8 @@ password, right password, unwrap, previews → reload without counting → new t
 "forget all" there reaches the first tab → second
 browser fails to load, ticks "remember", tries again, counts once and reopens freely → locked gift
 shows a countdown → a remembered gift goes by the server's time, whatever the device clock → delete.
-Then two tabs at once: neither undoes what the other remembered or forgot.
+Then two tabs at once: neither undoes what the other remembered or forgot. Last, a browser that can't
+save a ticked gift says so.
 Also checks that nothing is stored without an action or a tick. Fails on any console error (CSP
 violations included).
 """
@@ -179,6 +180,43 @@ def check_tabs(browser: Browser) -> None:
     assert first.evaluate(REMEMBERED) == 1, "an unticked tab forgot what another tab remembers"
 
 
+def check_storage_failure(browser: Browser) -> None:
+    failed = re.compile("Prohlížeč si dárek nezapamatoval")
+
+    # Site data is blocked: the sender learns that only the links on the page are left.
+    sender = watch(context(browser).new_page(), "storage: sender")
+    sender.add_init_script("IDBFactory.prototype.open = () => { throw new DOMException('blocked', 'SecurityError'); }")
+    sender.goto(BASE + "/zabalit")
+    sender.get_by_label("Vzkaz").fill("Ahoj bez paměti")
+    sender.get_by_label(REMEMBER).check()
+    sender.get_by_role("button", name="Zabalit dárek").click()
+    expect(sender.get_by_role("heading", name="Dárek je zabalený")).to_be_visible(timeout=20000)
+    expect(sender.get_by_role("alert")).to_have_text(failed)
+    shot(sender, "c2-remember-failed")
+    link = sender.locator(".mono").inner_text()
+
+    # Storage is full: the write is accepted, but the transaction is rolled back.
+    recipient = context(browser)
+    page = watch(recipient.new_page(), "storage: recipient")
+    page.add_init_script(
+        "const put = IDBObjectStore.prototype.put;"
+        "IDBObjectStore.prototype.put = function (v) { const r = put.call(this, v); this.transaction.abort(); return r; }"
+    )
+    page.goto(link)
+    page.get_by_label(REMEMBER).check()
+    page.get_by_role("button", name="Rozbalit").click()
+    expect(page.get_by_text("Ahoj bez paměti")).to_be_visible(timeout=20000)
+    expect(page.get_by_role("alert")).to_have_text(failed)
+    shot(page, "3-remember-failed")
+
+    # Not ticked: nothing was asked for, so there is nothing to report.
+    other = watch(recipient.new_page(), "storage: not ticked")
+    other.goto(link)
+    other.get_by_role("button", name="Rozbalit").click()
+    expect(other.get_by_text("Ahoj bez paměti")).to_be_visible(timeout=20000)
+    expect(other.get_by_role("alert")).to_have_count(0)
+
+
 def main() -> None:
     with sync_playwright() as p:
         # PW_CHANNEL=chrome uses an installed Chrome; CI uses Playwright's bundled Chromium.
@@ -322,6 +360,7 @@ def main() -> None:
         expect(r.get_by_role("heading", name="Dárek tu už není")).to_be_visible(timeout=20000)
 
         check_tabs(browser)
+        check_storage_failure(browser)
         browser.close()
 
     if errors:

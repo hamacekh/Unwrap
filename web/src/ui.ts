@@ -65,6 +65,11 @@ export function rememberBox(checked: boolean, help: string, onChange: (checked: 
   );
 }
 
+/** The user ticked the box, but the browser couldn't save the gift. */
+export function rememberFailedNote(text: string): HTMLElement {
+  return h('div', { class: 'note', role: 'alert' }, icon('alert', 20), h('span', {}, text));
+}
+
 export function backLink(href: string): HTMLElement {
   return h('a', { class: 'back', href }, icon('back', 20), t('back'));
 }

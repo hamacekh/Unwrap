@@ -16,7 +16,7 @@ import { copyText, h, icon, sleep } from '../dom';
 import { createGift } from '../gift';
 import { formatBytes, formatDay, formatMoment, preferredLang, setLang, t, type Lang } from '../i18n';
 import { forgetCount, store } from '../store';
-import { footer, header, mount, rememberBox } from '../ui';
+import { footer, header, mount, rememberBox, rememberFailedNote } from '../ui';
 
 const MAX_MESSAGE = 5000;
 const MAX_NAME = 40;
@@ -44,6 +44,7 @@ interface Result {
   hasPassword: boolean;
   to: string;
   from: string;
+  rememberFailed: boolean;
 }
 
 type Step =
@@ -182,8 +183,9 @@ async function submit(): Promise<void> {
   const secretText = toBase64Url(secret);
   const giftLink = `${location.origin}/g/${created.giftId}#${secretText}`;
   const deleteLink = `${location.origin}/g/${created.giftId}/delete#${secretText}.${created.deleteToken}`;
+  let rememberFailed = false;
   if (form.remember) {
-    await store.remember(
+    rememberFailed = !(await store.remember(
       {
         giftId: created.giftId,
         role: 'owner',
@@ -196,7 +198,7 @@ async function submit(): Promise<void> {
         expiresAt: created.expiresAt,
       },
       since,
-    );
+    ));
   }
   result = {
     created,
@@ -206,6 +208,7 @@ async function submit(): Promise<void> {
     hasPassword: Boolean(password),
     to: form.to.trim(),
     from: form.from.trim(),
+    rememberFailed,
   };
   await sleep(300);
   go({ kind: 'done' });
@@ -535,6 +538,7 @@ function doneView(): HTMLElement {
     }).element,
     h('h1', {}, t('createdTitle')),
     h('p', { class: 'lead' }, r.unlockAt ? t('createdLeadAt', { date: formatMoment(r.unlockAt) }) : t('createdLeadNow')),
+    r.rememberFailed ? rememberFailedNote(t('rememberOwnFailed')) : null,
     h(
       'section',
       { class: 'card', 'aria-label': t('giftLink') },

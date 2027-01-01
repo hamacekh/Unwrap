@@ -78,7 +78,10 @@ async function run<T>(
   }
 }
 
-/** Storage can be missing (private mode, blocked site data); the app then simply forgets. */
+/**
+ * Storage can be missing (private mode, blocked site data) or full. Reading then finds nothing and
+ * deleting has nothing to do; only `remember` reports it, because the user asked for it.
+ */
 export const store = {
   async get(giftId: string): Promise<GiftRecord | null> {
     try {
@@ -96,13 +99,13 @@ export const store = {
   },
   /**
    * Reads and writes in one transaction, so tabs can't undo each other's work. `change` returns the
-   * new record, null to delete it, or undefined to leave it as it is.
+   * new record, null to delete it, or undefined to leave it as it is. Returns false if it failed.
    */
   async update(
     giftId: string,
     change: (record: GiftRecord | undefined) => GiftRecord | null | undefined,
     create = false,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await run(
         'readwrite',
@@ -117,19 +120,21 @@ export const store = {
         },
         create,
       );
+      return true;
     } catch {
-      // ignore
+      return false;
     }
   },
   /**
    * Remembers a gift, unless all gifts were forgotten since `since` (a `forgetCount()` from when the
    * user started), which may happen in another tab and even during the write. Never replaces the
-   * sender's own record, which holds the delete link.
+   * sender's own record, which holds the delete link. Returns false if the browser couldn't save it.
    */
-  async remember(record: GiftRecord, since: number): Promise<void> {
-    if (forgotten !== since) return;
-    await store.update(record.giftId, (existing) => (existing?.role === 'owner' ? undefined : record), true);
+  async remember(record: GiftRecord, since: number): Promise<boolean> {
+    if (forgotten !== since) return true;
+    const saved = await store.update(record.giftId, (existing) => (existing?.role === 'owner' ? undefined : record), true);
     if (forgotten !== since) await store.remove(record.giftId);
+    return saved;
   },
   /** Forgets a gift only if it was remembered with this token, not by another tab. */
   async forgetToken(giftId: string, token: string): Promise<void> {
