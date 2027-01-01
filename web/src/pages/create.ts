@@ -52,7 +52,7 @@ type Step =
   | { kind: 'done' }
   | { kind: 'preview' };
 
-let config: PublicConfig = { abuseContact: '', controllerName: '', maxFiles: 5, maxTotalBytes: 25 * 1024 * 1024, maxUnlockDays: 60, giftTtlDays: 90, maxUnwraps: 10 };
+let config: PublicConfig = { abuseContact: '', controllerName: '', maxFiles: 5, maxTotalBytes: 25 * 1024 * 1024, maxUnlockDays: 60, giftTtlDays: 90, maxUnwraps: 10, serverTime: '' };
 let step: Step = { kind: 'form' };
 let result: Result | null = null;
 

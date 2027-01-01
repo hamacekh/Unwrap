@@ -3,6 +3,7 @@
 //   Content keys are kept as non-extractable CryptoKeys: page scripts can use them, but never read
 //   their bytes.
 // - `tabTokens` (sessionStorage) lasts until the tab closes, so a reload doesn't cost another unwrap.
+//   Each tab can clear only its own, so "forget all" also tells the other open tabs.
 
 export interface RecipientRecord {
   giftId: string;
@@ -119,9 +120,16 @@ export const store = {
       // ignore
     }
   },
-  /** Forgets every gift, this tab's tokens included. Returns false if the browser refused. */
+  /** Forgets every gift, including the tokens of all open tabs. Returns false if the browser refused. */
   forgetAll(): Promise<boolean> {
     tabTokens.clear();
+    try {
+      const channel = new BroadcastChannel(FORGET_CHANNEL);
+      channel.postMessage(null);
+      channel.close();
+    } catch {
+      // ignore
+    }
     return new Promise((resolve) => {
       try {
         const request = indexedDB.deleteDatabase(DB_NAME);
@@ -135,6 +143,16 @@ export const store = {
 };
 
 const TOKEN_PREFIX = 'rozbal.token.';
+const FORGET_CHANNEL = 'rozbal.forget';
+
+/** Runs on every page, because a tab keeps its tokens when it moves on from the gift. */
+export function forgetWithOtherTabs(): void {
+  try {
+    new BroadcastChannel(FORGET_CHANNEL).onmessage = () => tabTokens.clear();
+  } catch {
+    // ignore
+  }
+}
 
 /** Unwrap tokens of this tab. No key is kept: the page derives it again from the link and password. */
 export const tabTokens = {

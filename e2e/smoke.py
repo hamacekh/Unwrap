@@ -3,9 +3,10 @@
     python e2e/smoke.py http://localhost:8000
 
 Drives real Chrome through: create (files + message + password) → owner view → recipient: wrong
-password, right password, unwrap, previews → reload without counting → new tab forgot it → second
+password, right password, unwrap, previews → reload without counting → new tab doesn't know it →
+"forget all" there reaches the first tab → second
 browser fails to load, ticks "remember", tries again, counts once and reopens freely → locked gift
-shows a countdown → a clock that runs ahead forgets nothing → delete.
+shows a countdown → a remembered gift goes by the server's time, whatever the device clock → delete.
 Also checks that nothing is stored without an action or a tick. Fails on any console error (CSP
 violations included).
 """
@@ -18,7 +19,7 @@ import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from playwright.sync_api import Browser, BrowserContext, Page, expect, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Route, expect, sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -46,6 +47,11 @@ def watch(page: Page, label: str) -> Page:
     page.on("console", on_console)
     page.on("pageerror", lambda exc: errors.append(f"[{label}] pageerror: {exc}"))
     return page
+
+
+def server_time(route: Route, moment: datetime) -> None:
+    response = route.fetch()
+    route.fulfill(response=response, json={**response.json(), "serverTime": moment.isoformat()})
 
 
 def context(browser: Browser) -> BrowserContext:
@@ -182,6 +188,20 @@ def main() -> None:
         again.goto(link)
         expect(again.get_by_role("heading", name="Je čas rozbalit dárek")).to_be_visible(timeout=20000)
 
+        # "Forget all" in one tab also reaches the tab where the gift is open.
+        again.goto(BASE + "/info")
+        again.get_by_role("button", name="Zapomenout všechny dárky").click()
+        expect(again.get_by_text("Prohlížeč si už žádné dárky nepamatuje.")).to_be_visible()
+        for _ in range(50):
+            if r.evaluate("sessionStorage.length") == 0:
+                break
+            r.wait_for_timeout(100)
+        else:
+            raise AssertionError("the other tab kept its token after all gifts were forgotten")
+        r.reload()
+        expect(r.get_by_role("heading", name="Je čas rozbalit dárek")).to_be_visible(timeout=20000)
+        again.close()
+
         # A second browser counts as a second unwrap. The first try fails to load; ticking the box before
         # the next one still counts, and then it reopens straight to the open gift.
         other = context(browser)
@@ -226,24 +246,27 @@ def main() -> None:
         expect(f.get_by_role("heading", name="Jak Dárečky chrání tvůj dárek")).to_be_visible()
         shot(f, "info")
 
-        # A device clock that runs ahead must not forget a gift that still exists.
-        other.clock.set_fixed_time(datetime.now(UTC) + timedelta(days=200))
-        with o.expect_response(re.compile(r"/api/gifts/")) as asked:
-            o.goto(BASE + "/")
-        assert asked.value.status == 200
+        # A remembered gift goes by the server's time: a device clock that runs ahead doesn't delete it,
+        # one that runs behind doesn't keep it. Neither visit tells the server which gift it is.
+        now = datetime.now(UTC)
+        about_gifts: list[str] = []
+        o.on("request", lambda request: about_gifts.append(request.url) if "/api/gifts" in request.url else None)
+        other.clock.set_fixed_time(now + timedelta(days=200))
+        o.goto(BASE + "/")
         o.wait_for_load_state("networkidle")
-        assert o.evaluate(REMEMBERED) == 1, "a wrong clock deleted a remembered gift"
+        assert o.evaluate(REMEMBERED) == 1, "a clock that runs ahead deleted a remembered gift"
+        other.clock.set_fixed_time(now - timedelta(days=200))
+        o.route("**/api/config", lambda route: server_time(route, now + timedelta(days=91)))
+        o.goto(BASE + "/")
+        o.wait_for_load_state("networkidle")
+        assert o.evaluate(REMEMBERED) == 0, "a clock that runs behind kept an expired gift"
+        assert about_gifts == [], "cleanup told the server which gifts are remembered"
 
         s.goto(delete_link)
         expect(s.get_by_role("heading", name="Smazat dárek")).to_be_visible(timeout=20000)
         expect(s.get_by_text("Rozbaleno 2× z 10")).to_be_visible()
         s.get_by_role("button", name="Smazat dárek").click()
         expect(s.get_by_role("heading", name="Dárek je smazaný.")).to_be_visible(timeout=20000)
-        with o.expect_response(re.compile(r"/api/gifts/")) as asked:
-            o.goto(BASE + "/")
-        assert asked.value.status == 404
-        o.wait_for_load_state("networkidle")
-        assert o.evaluate(REMEMBERED) == 0, "a deleted gift is still remembered"
         r.goto("about:blank")
         r.goto(link)
         expect(r.get_by_role("heading", name="Dárek tu už není")).to_be_visible(timeout=20000)

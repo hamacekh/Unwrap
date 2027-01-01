@@ -528,6 +528,7 @@ def create_app(settings: Settings, storage: Storage, clock: Clock = utcnow) -> F
             "maxUnlockDays": settings.max_unlock_days,
             "giftTtlDays": settings.gift_ttl_days,
             "maxUnwraps": settings.max_unwraps,
+            "serverTime": iso(clock()),
         }
 
     # ------------------------------------------------------------ pages

@@ -6,6 +6,7 @@ import './styles.css';
 import { h, icon } from './dom';
 import { removeGoneGifts } from './expiry';
 import { lang, setLang, t, type Lang } from './i18n';
+import { forgetWithOtherTabs } from './store';
 
 export const SOURCE_URL = 'https://github.com/hamacekh/Unwrap';
 
@@ -77,6 +78,7 @@ export function mount(render: () => HTMLElement, title: () => string = () => t('
     document.title = title();
   };
   draw();
+  forgetWithOtherTabs();
   void removeGoneGifts();
   return draw;
 }

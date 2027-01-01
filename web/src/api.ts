@@ -34,6 +34,7 @@ export interface PublicConfig {
   maxUnlockDays: number;
   giftTtlDays: number;
   maxUnwraps: number;
+  serverTime: string;
 }
 
 export class ApiError extends Error {
